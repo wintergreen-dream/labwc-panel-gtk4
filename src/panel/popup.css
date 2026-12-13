@@ -1,0 +1,29 @@
+#labwc-panel popover.applications-menu .applications-left,
+#labwc-panel popover.applications-menu .applications-right,
+#labwc-panel popover.applications-menu scrolledwindow,
+#labwc-panel popover.applications-menu viewport,
+#labwc-panel popover.applications-menu list,
+#labwc-panel popover.applications-menu flowbox,
+#labwc-panel popover.applications-menu row:not(:hover):not(:active),
+#labwc-panel popover.applications-menu flowboxchild:not(:hover):not(:active) {
+    background-color: transparent;
+    background-image: none;
+}
+
+#labwc-panel popover.applications-menu scrolledwindow,
+#labwc-panel popover.applications-menu viewport,
+#labwc-panel popover.applications-menu list,
+#labwc-panel popover.applications-menu flowbox,
+#labwc-panel popover.applications-menu row,
+#labwc-panel popover.applications-menu flowboxchild {
+    border-color: transparent;
+}
+
+/* Give task buttons a theme fallback below their optional app-icon accent. */
+#labwc-panel button.task:hover:not(:disabled),
+#labwc-panel button.task.active:not(:disabled),
+#labwc-panel button.task.drag-file-hover:not(:disabled) {
+    background-color: @theme_selected_bg_color;
+    background-image: none;
+    color: @theme_selected_fg_color;
+}

@@ -1,0 +1,37 @@
+
+/* Some stock Adwaita rules bake blue into the control instead of using a color token. */
+button.suggested-action:not(.flat):not(:disabled),
+button.suggested-action:hover:not(:disabled),
+button.suggested-action:active:not(:disabled),
+button.suggested-action:checked:not(:disabled),
+checkbutton check:checked:not(:disabled),
+checkbutton check:indeterminate:not(:disabled),
+checkbutton radio:checked:not(:disabled),
+radiobutton radio:checked:not(:disabled),
+switch:checked:not(:disabled) {
+    background-color: @studio_selected_bg;
+    background-image: none;
+    border-color: @studio_selected_bg;
+    color: @studio_selected_fg;
+    text-shadow: none;
+}
+
+button.suggested-action:focus {
+    outline-color: @studio_selected_fg;
+}
+
+button.suggested-action.flat:not(:hover):not(:active):not(:checked):not(:disabled) {
+    color: @accent_color;
+}
+
+switch:checked:not(:disabled) > slider {
+    border-color: @studio_selected_bg;
+}
+
+scale highlight:not(:disabled),
+progressbar progress:not(:disabled),
+levelbar block:not(.empty):not(:disabled) {
+    background-color: @studio_selected_bg;
+    background-image: none;
+    border-color: @studio_selected_bg;
+}
