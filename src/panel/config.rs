@@ -819,7 +819,7 @@ mod tests {
         let config = dir.config();
         assert_eq!(config.height(), 44);
         assert_eq!(config.menu_number(MENU_WIDTH), 710);
-        assert_eq!(config.get("interface", "language", ""), "ru");
+        assert_eq!(config.get("interface", "language", ""), "en");
         assert_eq!(config.get("desktop", "wallpaper-image", ""), "");
         assert_eq!(config.get("displays", "mirror-target", ""), "");
         assert!(!config.options.path.exists());
