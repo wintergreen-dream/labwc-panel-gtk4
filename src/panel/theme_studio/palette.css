@@ -1,0 +1,68 @@
+window {
+    background-color: @theme_bg_color;
+    color: @theme_fg_color;
+}
+
+headerbar, .titlebar, toolbar, menubar {
+    background-color: @headerbar_bg_color;
+    background-image: none;
+    color: @headerbar_fg_color;
+    border-color: @borders;
+}
+
+.view, treeview.view, iconview.view, textview text {
+    background-color: @theme_base_color;
+    color: @theme_text_color;
+}
+
+list, listview, columnview, flowbox {
+    background-color: @theme_base_color;
+    color: @theme_text_color;
+}
+
+.sidebar, .navigation-sidebar, placessidebar list, stacksidebar list, .sidebar list {
+    background-color: @sidebar_bg_color;
+    color: @sidebar_fg_color;
+}
+
+row:hover, flowboxchild:hover, menubar > menuitem:hover {
+    background-color: @studio_hover;
+}
+
+.view:selected, treeview.view:selected, iconview.view:selected,
+row:selected, flowboxchild:selected, selection {
+    background-color: @studio_selected_bg;
+    color: @studio_selected_fg;
+}
+
+button:not(.flat):not(.model):not(.suggested-action):not(.destructive-action):not(.panel-button),
+entry:not(.error):not(.warning), searchentry {
+    background-color: @studio_control;
+    background-image: none;
+    border-color: @borders;
+    color: @theme_fg_color;
+}
+
+button:not(.flat):not(.model):not(.suggested-action):not(.destructive-action):not(.panel-button):disabled {
+    background-color: @studio_control;
+    background-image: none;
+    border-color: @borders;
+    color: mix(@theme_bg_color, @theme_fg_color, 0.55);
+}
+
+button:not(.model):not(.suggested-action):not(.destructive-action):not(.panel-button):hover:not(:disabled) {
+    background-color: @studio_hover;
+    background-image: none;
+}
+
+button:not(.model):not(.suggested-action):not(.destructive-action):not(.panel-button):active,
+button:not(.model):not(.suggested-action):not(.destructive-action):not(.panel-button):checked {
+    background-color: @studio_pressed;
+    background-image: none;
+}
+
+entry:focus {
+    border-color: @theme_selected_bg_color;
+    outline-color: @theme_selected_bg_color;
+    box-shadow: inset 0 0 0 1px @theme_selected_bg_color;
+}

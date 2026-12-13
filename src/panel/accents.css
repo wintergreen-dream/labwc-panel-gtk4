@@ -1,0 +1,48 @@
+.labwc-surface button:hover:not(.suggested-action):not(:disabled),
+.labwc-surface list row:hover:not(:disabled),
+.labwc-surface .tray-row:hover {
+    background-color: @panel_hover;
+    background-image: none;
+}
+
+.labwc-surface button:active:not(.suggested-action):not(:disabled),
+.labwc-surface button:checked:not(.suggested-action):not(:disabled),
+.labwc-surface list row:selected:not(:disabled),
+.labwc-surface calendar label.day-number:selected {
+    background-color: @panel_active;
+    background-image: none;
+    color: @theme_fg_color;
+}
+
+.labwc-surface button:checked:hover:not(.suggested-action):not(:disabled),
+.labwc-surface button.task.active:hover:not(:disabled),
+.labwc-surface list row:selected:hover:not(:disabled),
+.labwc-surface button:active:hover:not(.suggested-action):not(:disabled) {
+    background-color: @panel_pressed;
+}
+
+.labwc-surface button.task.active {
+    background-color: @panel_active;
+    background-image: none;
+}
+
+.labwc-surface :focus-visible {
+    outline-color: @panel_focus;
+}
+
+.labwc-surface entry:focus-within:not(.error):not(.warning),
+.labwc-surface searchentry:focus-within:not(.error):not(.warning),
+.labwc-surface passwordentry:focus-within:not(.error):not(.warning),
+.labwc-surface spinbutton.vertical > text:focus-within:not(.error):not(.warning),
+.labwc-surface spinbutton:focus-within:not(.error):not(.warning) {
+    background-color: @panel_hover;
+    border-color: @panel_focus;
+    outline-color: @panel_focus;
+    box-shadow: inset 0 0 0 1px @panel_focus;
+}
+
+.labwc-surface text selection,
+.labwc-surface label selection {
+    background-color: @panel_selected_text;
+    color: @theme_fg_color;
+}

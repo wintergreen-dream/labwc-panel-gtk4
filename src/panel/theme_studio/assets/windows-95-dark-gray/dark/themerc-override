@@ -1,0 +1,35 @@
+# BEGIN labwc-theme-studio colors
+window.active.border.color: #686868
+window.inactive.border.color: #555555
+window.active.indicator.toggled-keybind.color: #2D2D2D
+window.active.title.bg.color: #2D2D2D
+window.inactive.title.bg.color: #3C3C3C
+window.active.label.text.color: #EDEDED
+window.inactive.label.text.color: #EDEDED
+window.button.hover.bg.color: #2d2d2d80
+window.active.button.unpressed.image.color: #EDEDED
+window.inactive.button.unpressed.image.color: #EDEDED
+window.active.shadow.color: #00000045
+window.inactive.shadow.color: #00000025
+window.active.button.iconify.unpressed.image.color: #EDEDED
+menu.border.color: #686868
+menu.items.bg.color: #3C3C3C
+menu.items.text.color: #EDEDED
+menu.items.active.bg.color: #2d2d2d
+menu.items.active.text.color: #ffffff
+menu.separator.color: #555555
+menu.title.bg.color: #484848
+menu.title.text.color: #EDEDED
+osd.bg.color: #3C3C3C
+osd.border.color: #686868
+osd.label.text.color: #EDEDED
+osd.window-switcher.style-classic.item.active.border.color: #686868
+osd.window-switcher.style-classic.item.active.bg.color: #555555
+osd.window-switcher.style-thumbnail.item.active.border.color: #686868
+osd.window-switcher.style-thumbnail.item.active.bg.color: #555555
+osd.window-switcher.preview.border.color: #1C1C1C
+snapping.overlay.region.bg.color: #3C3C3C80
+snapping.overlay.edge.bg.color: #3C3C3C80
+snapping.overlay.region.border.color: #2D2D2D,#FFFFFF,#2D2D2D
+snapping.overlay.edge.border.color: #2D2D2D,#FFFFFF,#2D2D2D
+# END labwc-theme-studio colors
