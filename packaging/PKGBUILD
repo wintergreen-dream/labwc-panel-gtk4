@@ -1,0 +1,14 @@
+pkgname=labwc-panel-gtk4
+pkgver=0
+pkgrel=1
+pkgdesc='A Wayland desktop panel for labwc, written in Rust and GTK 4'
+arch=('x86_64')
+url='https://github.com/wintergreen-dream/labwc-panel-gtk4'
+license=('MIT')
+depends=('glibc' 'gcc-libs' 'glib2' 'gtk4>=4.10' 'gtk4-layer-shell' 'libpulse' 'libxkbcommon' 'wayland')
+optdepends=('gtklock: screen locking')
+options=('!strip' '!debug')
+
+package() {
+    cp -a -- "$startdir/payload/." "$pkgdir/"
+}
