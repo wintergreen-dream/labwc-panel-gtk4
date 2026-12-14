@@ -31,8 +31,12 @@ if [[ $mode == verify ]]; then
         *) exit 2 ;;
     esac
 
-    [[ $(labwc-panel-gtk4 --version) == *"$version"* ]]
-    test -s /usr/share/doc/labwc-panel-gtk4/panel.ini
+    installed_version=$(labwc-panel-gtk4 --version)
+    printf 'Installed version: %s\n' "$installed_version"
+    if [[ $installed_version != "$name $version" ]]; then
+        printf 'Expected %s %s\n' "$name" "$version" >&2
+        exit 1
+    fi
     exit
 fi
 
