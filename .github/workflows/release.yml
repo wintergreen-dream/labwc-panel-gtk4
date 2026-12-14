@@ -1,0 +1,82 @@
+name: Linux packages
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/release.yml'
+      - 'packaging/**'
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  packages:
+    name: Package and install on ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: arch
+            image: archlinux:base-devel
+          - target: manjaro-stable
+            image: manjarolinux/base:latest
+          - target: debian-13
+            image: debian:13-slim
+          - target: fedora-44
+            image: registry.fedoraproject.org/fedora:44
+    env:
+      TARGET: ${{ matrix.target }}
+      IMAGE: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Build package
+        run: |
+          docker run --rm \
+            --env CARGO_BUILD_JOBS=2 \
+            --env GITHUB_REF_TYPE --env GITHUB_REF_NAME \
+            --volume "$PWD:/source" --workdir /source \
+            "$IMAGE" bash packaging/build-linux-package.sh "$TARGET" build
+
+      - name: Install package in a fresh container
+        run: |
+          docker run --rm \
+            --volume "$PWD:/source:ro" --workdir /source \
+            "$IMAGE" bash packaging/build-linux-package.sh "$TARGET" verify
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-${{ matrix.target }}
+          path: dist/${{ matrix.target }}/*
+          if-no-files-found: error
+
+  release:
+    name: Prepare a draft GitHub release
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: packages
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: package-*
+          path: dist
+          merge-multiple: true
+
+      - name: Create checksums and draft release
+        working-directory: dist
+        run: |
+          sha256sum -- ./*.pkg.tar.zst ./*.deb ./*.rpm > SHA256SUMS
+          gh release create "$TAG" --verify-tag --draft --generate-notes --title "$TAG" ./*
