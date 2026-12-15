@@ -430,6 +430,7 @@ gtk-theme-background = Фон темы GTK
 gtk-theme-text = Текст темы GTK
 gtk-list-background = Фон списка GTK
 gtk-accent = Акцент GTK
+panel-accent-color = Акцентный цвет панели
 text-on-gtk-accent = Текст на акценте GTK
 hover-shade = Оттенок наведения
 border-shade = Оттенок рамки
