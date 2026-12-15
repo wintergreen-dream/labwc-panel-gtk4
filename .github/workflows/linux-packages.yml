@@ -58,8 +58,17 @@ jobs:
               pacman -Syu --noconfirm --needed git rust pkgconf glib2-devel gtk4 gtk4-layer-shell libpulse libxkbcommon wayland
               ;;
             deb)
-              apt-get update
-              DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates curl git build-essential pkg-config libgtk-4-dev libgtk4-layer-shell-dev libpulse-dev libxkbcommon-dev libwayland-dev dpkg-dev fakeroot
+              export DEBIAN_FRONTEND=noninteractive
+              for attempt in 1 2 3; do
+                if apt-get -o Acquire::Retries=3 update && apt-get -o Acquire::Retries=3 install -y --no-install-recommends ca-certificates curl git build-essential pkg-config libgtk-4-dev libgtk4-layer-shell-dev libpulse-dev libxkbcommon-dev libwayland-dev dpkg-dev fakeroot; then
+                  break
+                fi
+                if [[ "$attempt" = 3 ]]; then exit 1; fi
+                if [[ "$TARGET" = ubuntu* && -f /etc/apt/sources.list.d/ubuntu.sources ]]; then
+                  sed -i 's|://security.ubuntu.com/ubuntu|://archive.ubuntu.com/ubuntu|g' /etc/apt/sources.list.d/ubuntu.sources
+                fi
+                sleep 10
+              done
               ;;
             rpm)
               dnf install -y git curl-minimal ca-certificates gcc gcc-c++ make pkgconf-pkg-config gtk4-devel gtk4-layer-shell-devel pulseaudio-libs-devel libxkbcommon-devel wayland-devel rpm-build redhat-rpm-config
@@ -93,6 +102,7 @@ jobs:
           name=labwc-panel-gtk4
           mkdir -p "$GITHUB_WORKSPACE/dist"
           stage=$(mktemp -d)
+          chmod 0755 "$stage"
           install -Dm755 target/release/"$name" "$stage/usr/bin/$name"
           install -Dm644 LICENSE "$stage/usr/share/licenses/$name/LICENSE"
           install -Dm644 README.md "$stage/usr/share/doc/$name/README.md"
@@ -125,6 +135,7 @@ jobs:
               (cd "$work"; runuser -u packager -- makepkg --noconfirm --nodeps)
               cp "$work"/*.pkg.tar.zst "$GITHUB_WORKSPACE/dist/"
               pacman -Qip "$GITHUB_WORKSPACE/dist/"*.pkg.tar.zst
+              pacman -U --noconfirm "$GITHUB_WORKSPACE/dist/"*.pkg.tar.zst
               ;;
             deb)
               mkdir -p debian "$stage/DEBIAN" "$stage/usr/share/doc/$name"
@@ -158,6 +169,7 @@ jobs:
               output="$GITHUB_WORKSPACE/dist/${name}_${version}-1_${TARGET}_amd64.deb"
               dpkg-deb --root-owner-group --build "$stage" "$output"
               dpkg-deb -I "$output"
+              dpkg -i "$output"
               ;;
             rpm)
               top=$(mktemp -d)
@@ -192,8 +204,10 @@ jobs:
               cp "$top"/RPMS/x86_64/*.rpm "$GITHUB_WORKSPACE/dist/"
               rpm -qpi "$GITHUB_WORKSPACE/dist/"*.rpm
               rpm -qpR "$GITHUB_WORKSPACE/dist/"*.rpm
+              rpm -U "$GITHUB_WORKSPACE/dist/"*.rpm
               ;;
           esac
+          /usr/bin/labwc-panel-gtk4 --version
       - uses: actions/upload-artifact@v4
         with:
           name: package-${{ matrix.target }}
