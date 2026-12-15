@@ -2,6 +2,19 @@
 
 A Wayland panel for [labwc](https://labwc.github.io/), written in Rust with GTK 4 and gtk4-layer-shell. It provides an application menu, pinned launchers, one task button per window, and built-in indicators for networking, audio, brightness, power, and system load. Window information comes from the compositor's wlr foreign-toplevel management protocol.
 
+## Install a prebuilt package
+
+When the Linux release packaging workflow succeeds, its native packages and `SHA256SUMS` are attached to the corresponding [GitHub release](https://github.com/wintergreen-dream/labwc-panel-gtk4/releases). Download the package matching your distribution and architecture (x86_64 / amd64).
+
+| Distribution | Package extension | Install from the download directory |
+| --- | --- | --- |
+| Arch Linux (Manjaro with compatible system libraries) | `.pkg.tar.zst` | `sudo pacman -U ./labwc-panel-gtk4-*.pkg.tar.zst` |
+| Debian 13 | `.deb` (debian13) | `sudo apt install ./labwc-panel-gtk4_*_debian13_amd64.deb` |
+| Ubuntu 26.04 LTS | `.deb` (ubuntu26.04) | `sudo apt install ./labwc-panel-gtk4_*_ubuntu26.04_amd64.deb` |
+| Fedora 43 or 44 | `.rpm` (fc43 or fc44) | `sudo dnf install ./labwc-panel-gtk4-*.rpm` |
+
+Download only the matching package, verify its SHA256 against the release's `SHA256SUMS`, and use the appropriate native package manager. Prebuilt packages do not require Rust or Cargo. They install the executable to `/usr/bin/labwc-panel-gtk4` and do not change your personal configuration or autostart. Start the panel from a labwc session using that executable, or add `/usr/bin/labwc-panel-gtk4 &` to your labwc autostart file yourself. If you previously installed from source, an old copy in `~/.local/bin` or an old autostart command may take precedence; verify your command path before switching. Uninstall using the same package manager. Older distributions and ARM systems are not covered by these builds.
+
 ## Install from source on Arch Linux or Manjaro
 
 Install the missing dependencies. The build requires Rust and Cargo 1.92 or later.
