@@ -1141,6 +1141,7 @@ pub fn open(
         .default_height(535)
         .build();
     window.set_widget_name("labwc-panel-settings");
+    super::theme_studio::refresh_panel_accent(&config);
     let root = gtk::Box::new(gtk::Orientation::Vertical, 8);
     root.set_margin_start(12);
     root.set_margin_end(12);
@@ -1209,6 +1210,26 @@ pub fn open(
     language_hint.set_xalign(0.0);
     language_hint.add_css_class("dim-label");
     appearance.attach(&language_hint, 0, 8, 2, 1);
+
+    let saved_accent = super::theme_studio::panel_accent(&config);
+    let accent_source = gtk::DropDown::from_strings(&[tr("gtk-accent"), tr("custom-color")]);
+    accent_source.set_selected(if saved_accent.is_some() { 1 } else { 0 });
+    accent_source.update_property(&[gtk::accessible::Property::Label(tr("panel-accent-color"))]);
+    let accent_dialog = gtk::ColorDialog::builder()
+        .title(tr("panel-accent-color"))
+        .with_alpha(false)
+        .build();
+    let accent_color = gtk::ColorDialogButton::new(Some(accent_dialog));
+    accent_color.set_rgba(&saved_accent.unwrap_or_else(|| {
+        gdk::RGBA::parse("#3584e4").expect("valid Adwaita blue")
+    }));
+    accent_color.set_sensitive(accent_source.selected() == 1);
+    let picker = accent_color.clone();
+    accent_source.connect_selected_notify(move |source| picker.set_sensitive(source.selected() == 1));
+    let accent_controls = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    accent_controls.append(&accent_source);
+    accent_controls.append(&accent_color);
+    MenuFields::attach(&appearance, 9, tr("panel-accent-color"), &accent_controls);
 
     appearance.attach(
         &section_heading(tr("panel-and-window-button-sizes")),
@@ -1427,12 +1448,22 @@ pub fn open(
                     .keys
                     .set_string(super::i18n::GROUP, super::i18n::KEY, code);
             }
+            if accent_source.selected() == 1 {
+                candidate.keys.set_string(
+                    "panel",
+                    "accent-color",
+                    &accent_color.rgba().to_string(),
+                );
+            } else {
+                let _ = candidate.keys.remove_key("panel", "accent-color");
+            }
             menu_fields.save(candidate);
             desktop_fields.save(candidate);
         });
         match result {
             Ok(()) => {
                 undo.clear();
+                super::theme_studio::refresh_panel_accent(&config);
                 apply();
                 message.remove_css_class("error");
                 message.set_text(tr("settings-applied-and-saved"));

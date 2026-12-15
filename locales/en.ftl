@@ -430,6 +430,7 @@ gtk-theme-background = GTK theme background
 gtk-theme-text = GTK theme text
 gtk-list-background = GTK list background
 gtk-accent = GTK accent
+panel-accent-color = Panel accent color
 text-on-gtk-accent = Text on GTK accent
 hover-shade = Hover shade
 border-shade = Border shade

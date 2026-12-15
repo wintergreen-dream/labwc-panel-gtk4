@@ -119,7 +119,7 @@ fn text_indicator_parts(button: &gtk::Button) -> (gtk::Image, gtk::Label) {
     )
 }
 
-pub fn popover(parent: &gtk::Button) -> gtk::Popover {
+pub fn popover(parent: &impl IsA<gtk::Widget>) -> gtk::Popover {
     let popup = gtk::Popover::builder()
         .position(gtk::PositionType::Top)
         .autohide(true)
@@ -310,6 +310,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     if config.options.settings_window {
         return settings_process::run(config);
     }
+    theme_studio::refresh_panel_accent(&config);
 
     let win = gtk::Window::builder()
         .title(tr("labwc-panel"))
@@ -417,24 +418,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
             panel.apply_settings(false);
         }
     }));
-    let settings_click = gesture(3);
-    settings_click.set_propagation_phase(gtk::PropagationPhase::Capture);
-    let weak = Rc::downgrade(&panel);
-    settings_click.connect_pressed(move |_, _, x, y| {
-        if let Some(panel) = weak.upgrade()
-            && let Some(target) = panel.root.pick(x, y, gtk::PickFlags::DEFAULT)
-        {
-            let mut hit = Some(target);
-            while let Some(widget) = hit {
-                if widget.has_css_class("panel-button") {
-                    return;
-                }
-                hit = widget.parent();
-            }
-            panel.open_settings();
-        }
-    });
-    panel.root.add_controller(settings_click);
+    let context_menu = panel.context_menu();
     let loop_ = glib::MainLoop::new(None, false);
     let display_runtime = panel.display_runtime.clone();
     win.connect_close_request(move |window| {
@@ -458,6 +442,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
         windows.borrow_mut().shutdown();
     }
     panel.settings.replace(None);
+    context_menu.unparent();
     win.destroy();
     signaled.remove();
     interrupted.remove();
@@ -506,6 +491,80 @@ struct Panel {
 }
 
 impl Panel {
+    fn context_menu(self: &Rc<Self>) -> gtk::Popover {
+        let popup = popover(&self.root);
+        let actions = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        let status = gtk::Label::new(None);
+        status.set_wrap(true);
+        status.set_max_width_chars(28);
+        status.add_css_class("error");
+        status.set_visible(false);
+        let reset = status.clone();
+        popup.connect_show(move |_| reset.set_visible(false));
+        let weak = Rc::downgrade(self);
+
+        for (label, shortcut) in [
+            ("panel-settings", None),
+            ("terminal", Some("@terminal")),
+            ("browser", Some("@browser")),
+        ] {
+            let button = gtk::Button::with_label(tr(label));
+            button.add_css_class("flat");
+            if let Some(label) = button.child().and_downcast::<gtk::Label>() {
+                label.set_xalign(0.0);
+            }
+            let popup = popup.downgrade();
+            let weak = weak.clone();
+            let status = status.clone();
+            button.connect_clicked(move |_| {
+                if let Some(id) = shortcut
+                    && let Err(error) = apps::launch_shortcut(id)
+                {
+                    status.set_text(&error);
+                    status.set_visible(true);
+                    return;
+                }
+                if let Some(popup) = popup.upgrade() {
+                    popup.popdown();
+                }
+                if shortcut.is_none()
+                    && let Some(panel) = weak.upgrade()
+                {
+                    panel.open_settings();
+                }
+            });
+            actions.append(&button);
+        }
+        actions.append(&status);
+        popup.set_child(Some(&actions));
+
+        let click = gesture(gdk::BUTTON_SECONDARY);
+        click.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let root = self.root.downgrade();
+        let anchor = popup.downgrade();
+        let toggle = keyboard_popover_toggle(&self.win, &popup);
+        click.connect_pressed(move |click, _, x, y| {
+            let (Some(root), Some(popup)) = (root.upgrade(), anchor.upgrade()) else {
+                return;
+            };
+            let mut hit = root.pick(x, y, gtk::PickFlags::DEFAULT);
+            while let Some(widget) = hit {
+                if widget.is::<gtk::Popover>()
+                    || (widget.has_css_class("panel-button")
+                        && !widget.has_css_class("panel-menu-button"))
+                {
+                    return;
+                }
+                hit = widget.parent();
+            }
+            click.set_state(gtk::EventSequenceState::Claimed);
+            popup.set_pointing_to(Some(&gdk::Rectangle::new(x as i32, 0, 1, 1)));
+            toggle();
+        });
+        self.root.add_controller(click);
+        popup
+    }
+
     fn open_settings(self: &Rc<Self>) {
         if let Some(process) = self.settings.borrow().as_ref() {
             if self
@@ -554,6 +613,7 @@ impl Panel {
                         continue;
                     }
                     theme::external_settings(&panel.config);
+                    theme_studio::refresh_panel_accent(&panel.config);
                     panel.apply_settings(true);
                 }
             }
@@ -841,14 +901,7 @@ impl Panel {
                         }
                     },
                 );
-                let weak = Rc::downgrade(self);
-                let click = gesture(3);
-                click.connect_pressed(move |_, _, _, _| {
-                    if let Some(panel) = weak.upgrade() {
-                        panel.open_settings();
-                    }
-                });
-                button.add_controller(click);
+                button.add_css_class("panel-menu-button");
                 (button.upcast(), None)
             }
             "tasks" => (self.task_scroll.clone().upcast(), None),

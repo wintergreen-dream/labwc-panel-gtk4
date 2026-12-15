@@ -430,6 +430,7 @@ gtk-theme-background = خلفية سمة GTK
 gtk-theme-text = نص سمة GTK
 gtk-list-background = خلفية قائمة GTK
 gtk-accent = لون التمييز في GTK
+panel-accent-color = لون تمييز اللوحة
 text-on-gtk-accent = النص فوق لون تمييز GTK
 hover-shade = درجة اللون عند مرور المؤشر
 border-shade = درجة لون الإطار
