@@ -430,6 +430,7 @@ gtk-theme-background = GTK тақырыбының фоны
 gtk-theme-text = GTK тақырыбының мәтіні
 gtk-list-background = GTK тізімінің фоны
 gtk-accent = GTK екпін түсі
+panel-accent-color = Панельдің екпін түсі
 text-on-gtk-accent = GTK екпін түсіндегі мәтін
 hover-shade = Курсор тұрғандағы реңк
 border-shade = Жиек реңкі
