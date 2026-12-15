@@ -430,6 +430,7 @@ gtk-theme-background = GTK 主题背景
 gtk-theme-text = GTK 主题文字
 gtk-list-background = GTK 列表背景
 gtk-accent = GTK 强调色
+panel-accent-color = 面板强调色
 text-on-gtk-accent = GTK 强调色背景上的文字
 hover-shade = 悬停色调
 border-shade = 边框色调
