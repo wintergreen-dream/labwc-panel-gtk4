@@ -34,7 +34,9 @@ To update, run `bash install.sh` in the new source directory and restart the pan
 
 ## Configuration and languages
 
-Open **Panel Settings** from the application menu or by right-clicking the panel's menu button or an empty spot on the panel. Settings are applied while the panel is running. The settings window runs in its own process and exits when closed.
+Open **Panel Settings** from the application menu or from the panel's context menu. Right-click the panel's menu button or an empty spot to open the context menu with **Panel Settings**, **Terminal**, and **Browser**. Settings are applied while the panel is running. The settings window runs in its own process and exits when closed.
+
+Under **Appearance → Panel accent color**, select the GTK theme accent or pick a custom color and click **Apply**. The choice applies to the panel, its menus, and its settings window. In `panel.ini` set `accent-color` under `[panel]`, for example `accent-color=#3584e4`, or remove the key to use the theme accent.
 
 In **Items** and **Shortcuts**, use the arrows or drag handles to move items. The insertion marker shows where the item will land. Alt+Up and Alt+Down move the selected item from the keyboard. The remove button removes an item, and **Restore** brings back the last removed item before you apply. The add button opens a searchable list and inserts the new entry after the current selection. Command-line size overrides disable the corresponding fields in **Appearance**.
 
