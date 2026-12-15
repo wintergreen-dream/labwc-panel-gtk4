@@ -236,7 +236,63 @@ impl Profile {
 
 thread_local! {
     static LIVE_CSS: OnceCell<gtk::CssProvider> = const { OnceCell::new() };
+    static PANEL_ACCENT_CSS: OnceCell<gtk::CssProvider> = const { OnceCell::new() };
     static STARTUP_CSS: OnceCell<StartupCss> = const { OnceCell::new() };
+}
+
+pub(super) fn panel_accent(config: &Config) -> Option<gdk::RGBA> {
+    gdk::RGBA::parse(config.get("panel", "accent-color", ""))
+        .ok()
+        .filter(|color| color.alpha() == 1.0)
+}
+
+pub(super) fn refresh_panel_accent(config: &Config) {
+    let Some(display) = gdk::Display::default() else {
+        return;
+    };
+    PANEL_ACCENT_CSS.with(|cell| {
+        let Some(color) = panel_accent(config) else {
+            if let Some(provider) = cell.get() {
+                provider.load_from_data("");
+            }
+            return;
+        };
+        let provider = cell.get_or_init(|| {
+            let provider = gtk::CssProvider::new();
+            gtk::style_context_add_provider_for_display(
+                &display,
+                &provider,
+                theme::PANEL_ROLE_PRIORITY + 3,
+            );
+            provider
+        });
+        let channel = |value: f32| (value * 255.0).round() as u8;
+        let background = format!(
+            "#{:02x}{:02x}{:02x}",
+            channel(color.red()),
+            channel(color.green()),
+            channel(color.blue()),
+        );
+        let foreground = css::accent_foreground(&background);
+        let mut style = format!(
+            "@define-color studio_selected_bg {background};\n\
+             @define-color studio_selected_fg {foreground};\n\
+             @define-color theme_selected_bg_color @studio_selected_bg;\n\
+             @define-color theme_selected_fg_color @studio_selected_fg;\n\
+             @define-color accent_bg_color @studio_selected_bg;\n\
+             @define-color accent_fg_color @studio_selected_fg;\n\
+             @define-color accent_color mix(@studio_selected_bg, @theme_fg_color, 0.6);\n"
+        );
+        if gtk::minor_version() >= 16 {
+            style.push_str(
+                ":root { --accent-bg-color: @studio_selected_bg;\
+                         --accent-fg-color: @studio_selected_fg;\
+                         --accent-color: @accent_color; }\n",
+            );
+        }
+        style.push_str(include_str!("accent.css"));
+        provider.load_from_data(&style);
+    });
 }
 
 struct StartupCss {
