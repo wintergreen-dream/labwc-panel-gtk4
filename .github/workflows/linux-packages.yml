@@ -1,0 +1,225 @@
+name: Linux release packages
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag (for example v1.0.0)
+        required: true
+        default: v1.0.0
+        type: string
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: arch
+            image: archlinux:base-devel
+            format: arch
+          - target: debian13
+            image: debian:13
+            format: deb
+          - target: ubuntu26.04
+            image: ubuntu:26.04
+            format: deb
+          - target: fedora43
+            image: fedora:43
+            format: rpm
+          - target: fedora44
+            image: fedora:44
+            format: rpm
+    container: ${{ matrix.image }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      TAG: ${{ inputs.tag || github.event.release.tag_name }}
+      TARGET: ${{ matrix.target }}
+      FORMAT: ${{ matrix.format }}
+      CARGO_BUILD_JOBS: "2"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_TERM_COLOR: always
+    steps:
+      - name: Install distribution build dependencies
+        run: |
+          set -euo pipefail
+          case "$FORMAT" in
+            arch)
+              pacman -Syu --noconfirm --needed git rust pkgconf glib2-devel gtk4 gtk4-layer-shell libpulse libxkbcommon wayland
+              ;;
+            deb)
+              apt-get update
+              DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates curl git build-essential pkg-config libgtk-4-dev libgtk4-layer-shell-dev libpulse-dev libxkbcommon-dev libwayland-dev dpkg-dev fakeroot
+              ;;
+            rpm)
+              dnf install -y git curl-minimal ca-certificates gcc gcc-c++ make pkgconf-pkg-config gtk4-devel gtk4-layer-shell-devel pulseaudio-libs-devel libxkbcommon-devel wayland-devel rpm-build redhat-rpm-config
+              ;;
+          esac
+      - name: Validate version
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+      - uses: actions/checkout@v6
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+      - name: Set up Rust 1.92
+        if: matrix.format != 'arch'
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs -o /tmp/rustup-init.sh
+          sh /tmp/rustup-init.sh -y --profile minimal --default-toolchain 1.92.0
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Test and build exact release
+        run: |
+          set -euo pipefail
+          version=${TAG#v}
+          grep -Fx "version = \"$version\"" Cargo.toml
+          cargo test --locked
+          cargo build --release --locked
+          target/release/labwc-panel-gtk4 --version
+      - name: Create native installable package
+        run: |
+          set -euo pipefail
+          version=${TAG#v}
+          name=labwc-panel-gtk4
+          mkdir -p "$GITHUB_WORKSPACE/dist"
+          stage=$(mktemp -d)
+          install -Dm755 target/release/"$name" "$stage/usr/bin/$name"
+          install -Dm644 LICENSE "$stage/usr/share/licenses/$name/LICENSE"
+          install -Dm644 README.md "$stage/usr/share/doc/$name/README.md"
+          install -Dm644 panel.ini "$stage/usr/share/$name/panel.ini.example"
+          for catalog in locales/*.ftl; do
+            install -Dm644 "$catalog" "$stage/usr/share/$name/locales/$(basename "$catalog")"
+          done
+          case "$FORMAT" in
+            arch)
+              work=$(mktemp -d)
+              cp -a "$stage/usr" "$work/"
+              cat > "$work/PKGBUILD" <<EOF
+          pkgname=$name
+          pkgver=$version
+          pkgrel=1
+          pkgdesc='Configurable GTK 4 Wayland desktop panel for labwc'
+          arch=('x86_64')
+          url='https://github.com/wintergreen-dream/labwc-panel-gtk4'
+          license=('MIT')
+          depends=('glibc' 'gtk4' 'gtk4-layer-shell' 'libpulse' 'libxkbcommon' 'wayland')
+          optdepends=('labwc: Wayland compositor' 'networkmanager: Wi-Fi' 'bluez: Bluetooth' 'upower: battery' 'grim: screenshots' 'slurp: screenshot selection' 'gtklock: screen locking' 'mako: notifications' 'wlr-randr: display settings' 'wl-mirror: display mirroring')
+          options=('!strip' '!debug')
+          package() {
+            cp -a "\$startdir/usr" "\$pkgdir/"
+          }
+          EOF
+              useradd -m -s /bin/bash packager
+              chmod 755 "$work"
+              chown -R packager:packager "$work"
+              (cd "$work"; runuser -u packager -- makepkg --noconfirm --nodeps)
+              cp "$work"/*.pkg.tar.zst "$GITHUB_WORKSPACE/dist/"
+              pacman -Qip "$GITHUB_WORKSPACE/dist/"*.pkg.tar.zst
+              ;;
+            deb)
+              mkdir -p debian "$stage/DEBIAN" "$stage/usr/share/doc/$name"
+              cp LICENSE "$stage/usr/share/doc/$name/copyright"
+              cat > debian/control <<EOF
+          Source: $name
+          Section: x11
+          Priority: optional
+          Maintainer: labwc Panel contributors <63069831+wintergreen-dream@users.noreply.github.com>
+          Standards-Version: 4.7.0
+
+          Package: $name
+          Architecture: any
+          Description: GTK 4 Wayland desktop panel for labwc
+          EOF
+              depends=$(dpkg-shlibdeps -O -e"$stage/usr/bin/$name" | sed -n 's/^shlibs:Depends=//p')
+              test -n "$depends"
+              cat > "$stage/DEBIAN/control" <<EOF
+          Package: $name
+          Version: $version-1
+          Section: x11
+          Priority: optional
+          Architecture: amd64
+          Maintainer: labwc Panel contributors <63069831+wintergreen-dream@users.noreply.github.com>
+          Depends: $depends
+          Recommends: labwc
+          Homepage: https://github.com/wintergreen-dream/labwc-panel-gtk4
+          Description: Configurable GTK 4 Wayland desktop panel for labwc
+           Includes an application menu, taskbar, launchers and system indicators.
+          EOF
+              output="$GITHUB_WORKSPACE/dist/${name}_${version}-1_${TARGET}_amd64.deb"
+              dpkg-deb --root-owner-group --build "$stage" "$output"
+              dpkg-deb -I "$output"
+              ;;
+            rpm)
+              top=$(mktemp -d)
+              mkdir -p "$top"/{BUILD,BUILDROOT,RPMS,SOURCES,SPECS,SRPMS}
+              tar -C "$stage" -czf "$top/SOURCES/panel-files.tar.gz" usr
+              cat > "$top/SPECS/panel.spec" <<EOF
+          Name: $name
+          Version: $version
+          Release: 1%{?dist}
+          Summary: Configurable GTK 4 Wayland desktop panel for labwc
+          License: MIT
+          URL: https://github.com/wintergreen-dream/labwc-panel-gtk4
+          Source0: panel-files.tar.gz
+          %global debug_package %{nil}
+
+          %description
+          A GTK 4 Wayland panel with an application menu, launchers, taskbar and indicators.
+
+          %prep
+          %build
+          %install
+          mkdir -p %{buildroot}
+          tar -xzf %{SOURCE0} -C %{buildroot}
+
+          %files
+          %{_bindir}/$name
+          %license %{_datadir}/licenses/$name/LICENSE
+          %doc %{_datadir}/doc/$name/README.md
+          %{_datadir}/$name
+          EOF
+              rpmbuild --define "_topdir $top" -bb "$top/SPECS/panel.spec"
+              cp "$top"/RPMS/x86_64/*.rpm "$GITHUB_WORKSPACE/dist/"
+              rpm -qpi "$GITHUB_WORKSPACE/dist/"*.rpm
+              rpm -qpR "$GITHUB_WORKSPACE/dist/"*.rpm
+              ;;
+          esac
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ inputs.tag || github.event.release.tag_name }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: package-*
+          path: dist
+          merge-multiple: true
+      - name: Verify release and upload packages with checksums
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          gh release view "$TAG" >/dev/null
+          cd dist
+          sha256sum -- *.deb *.rpm *.pkg.tar.zst > SHA256SUMS
+          gh release upload "$TAG" -- *.deb *.rpm *.pkg.tar.zst SHA256SUMS
