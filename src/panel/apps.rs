@@ -371,11 +371,10 @@ pub fn launch_shortcut(id: &str) -> Result<(), String> {
             .ok_or_else(|| tr("terminal-not-found").into())
             .and_then(|exe| run_command(exe, &[]))
     } else if id == "@browser" {
-        run_command("xdg-open", &["about:blank"]).or_else(|_| {
-            default_for(id)
-                .ok_or_else(|| tr("browser-not-found").into())
-                .and_then(|app| launch(&app, &[]))
-        })
+        default_for(id)
+            .ok_or_else(|| tr("browser-not-found").into())
+            .and_then(|app| launch(&app, &[]))
+            .or_else(|error| run_command("xdg-open", &["about:blank"]).map_err(|_| error))
     } else if id == "@files" {
         default_for(id)
             .ok_or_else(|| tr("file-manager-not-found").into())
