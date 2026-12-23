@@ -599,3 +599,12 @@ global-font-applied = Fuente de la interfaz guardada para GTK, Qt y labwc.
 global-font-restart = Puede ser necesario reiniciar las aplicaciones abiertas. Qt usa la fuente a través de qt5ct o qt6ct.
 session-font-preference = Fuente de la sesión · { $error }
 invalid-global-font-block = El bloque de fuente gestionado en gtk.css está incompleto.
+
+task-scroll-left = Desplazar la barra de tareas a la izquierda
+task-scroll-right = Desplazar la barra de tareas a la derecha
+lock-indicator = Bloqueo
+idle-lock-status = Bloqueo por inactividad
+idle-suspend-status = Suspensión por inactividad
+idle-timer-on = Activado
+idle-timer-off = Desactivado
+idle-timer-minutes = { $a1 } min

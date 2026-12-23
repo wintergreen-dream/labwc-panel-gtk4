@@ -599,3 +599,12 @@ global-font-applied = Interface font saved for GTK, Qt and labwc.
 global-font-restart = Open applications may need to restart. Qt uses the font through qt5ct or qt6ct.
 session-font-preference = Session font preference · { $error }
 invalid-global-font-block = The managed font block in gtk.css is incomplete.
+
+task-scroll-left = Scroll taskbar left
+task-scroll-right = Scroll taskbar right
+lock-indicator = Lock
+idle-lock-status = Lock on idle
+idle-suspend-status = Suspend on idle
+idle-timer-on = On
+idle-timer-off = Off
+idle-timer-minutes = { $a1 } min

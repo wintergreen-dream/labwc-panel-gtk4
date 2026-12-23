@@ -6,11 +6,14 @@ pub(super) use sleep::request_suspend;
 
 use super::config::Config;
 use gtk::{gio, glib, prelude::*};
-use std::cell::{Cell, RefCell};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 
 const GROUP: &str = "desktop";
 #[derive(Clone, Copy, PartialEq)]
-struct IdleOptions {
+pub(super) struct IdleOptions {
     enabled: bool,
     lock: u32,
     suspend: u32,
@@ -18,7 +21,7 @@ struct IdleOptions {
 }
 
 impl IdleOptions {
-    fn read(config: &Config) -> Self {
+    pub(super) fn read(config: &Config) -> Self {
         let minutes = |key, default| {
             config
                 .keys
@@ -37,6 +40,10 @@ impl IdleOptions {
                 idle_enabled && enabled(config, "lock-before-sleep", true),
             ),
         }
+    }
+
+    fn lock_delay(self) -> u32 {
+        if self.enabled { self.lock } else { 0 }
     }
 }
 
@@ -98,13 +105,11 @@ impl Desktop {
         }
     }
 
-    pub fn apply(&self, config: &Config) {
-        let options = IdleOptions::read(config);
+    pub(super) fn apply(&self, options: IdleOptions) {
         let previous = self.idle_options.replace(Some(options));
         if previous == Some(options) {
             return;
         }
-        let lock_delay = |options: IdleOptions| if options.enabled { options.lock } else { 0 };
         if previous.map(|options| options.before_sleep) != Some(options.before_sleep) {
             self.sleep.replace(None);
             match sleep::Sleep::start(options.before_sleep) {
@@ -117,7 +122,7 @@ impl Desktop {
                 ),
             }
         }
-        let timers = |options: IdleOptions| (lock_delay(options), options.suspend);
+        let timers = |options: IdleOptions| (options.lock_delay(), options.suspend);
         let (lock, suspend) = timers(options);
         if previous.map(timers) != Some((lock, suspend)) {
             self.inactivity.replace(None);
@@ -134,6 +139,85 @@ impl Desktop {
             }
         }
     }
+}
+
+pub(super) fn indicator(
+    window: &gtk::Window,
+    height: i32,
+    options: IdleOptions,
+    desktop: &Rc<Desktop>,
+) -> gtk::Button {
+    let delay = |minutes: u32| {
+        if minutes == 0 {
+            tr("idle-timer-off").into()
+        } else {
+            tr_format("idle-timer-minutes", &[("a1", minutes.to_string())])
+        }
+    };
+    let rows = [
+        (tr("idle-lock-status"), delay(options.lock_delay())),
+        (tr("idle-suspend-status"), delay(options.suspend)),
+        (
+            tr("lock-before-sleep"),
+            tr(if options.before_sleep { "idle-timer-on" } else { "idle-timer-off" }).into(),
+        ),
+    ];
+    let tooltip = rows
+        .iter()
+        .map(|(name, state)| format!("{name} · {state}"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let (button, _) = super::modules::button(
+        height,
+        "locking-indicator",
+        "system-lock-screen-symbolic",
+        &tooltip,
+    );
+    button.update_property(&[gtk::accessible::Property::Label(tr("lock-indicator"))]);
+    let popup = super::popover(&button);
+    super::suppress_tooltip(&button, &popup);
+    let body = super::modules::popup_body(&popup);
+    body.append(&super::modules::popup_heading(tr("lock-indicator")));
+    let grid = gtk::Grid::builder()
+        .row_spacing(4)
+        .column_spacing(16)
+        .build();
+    for (row, (name, state)) in rows.iter().enumerate() {
+        let caption = gtk::Label::builder().label(*name).xalign(0.0).build();
+        let value = gtk::Label::builder().label(state.as_str()).xalign(1.0).build();
+        grid.attach(&caption, 0, row as i32, 1, 1);
+        grid.attach(&value, 1, row as i32, 1, 1);
+    }
+    body.append(&grid);
+    let toggle = super::keyboard_popover_toggle(window, &popup);
+    button.connect_clicked(move |_| toggle());
+
+    if options.lock_delay() > 0 {
+        let weak = button.downgrade();
+        let desktop = Rc::downgrade(desktop);
+        glib::timeout_add_seconds_local(1, move || {
+            let (Some(button), Some(desktop)) = (weak.upgrade(), desktop.upgrade()) else {
+                return glib::ControlFlow::Break;
+            };
+            let summary = desktop
+                .inactivity
+                .borrow()
+                .as_ref()
+                .and_then(idle::Idle::remaining_to_lock)
+                .and_then(|remaining| chrono::Duration::from_std(remaining).ok())
+                .map_or_else(String::new, |remaining| {
+                    (chrono::Local::now() + remaining).format("%H:%M").to_string()
+                });
+            if let Some(control) = button.downcast_ref::<super::PanelButton>()
+                && control.tray_summary().as_str() != summary.as_str()
+            {
+                super::set_tray_summary(&button, &summary);
+            }
+            glib::ControlFlow::Continue
+        });
+    }
+
+    button
 }
 
 pub struct Settings {

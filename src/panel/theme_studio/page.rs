@@ -20,7 +20,10 @@ impl Pages {
     pub fn apply(&self, config: &Config, applied: impl FnOnce()) {
         let tab = self.tabs.visible_child_name();
         let (status, result) = match tab.as_deref() {
-            Some("menu-colors") => (&self.editor_status, self.editor.apply(config)),
+            Some("menu-colors") => (
+                &self.editor_status,
+                self.editor.apply(config).inspect(|_| applied()),
+            ),
             Some("font") => (
                 &self.font_status,
                 font::apply(config, &self.font).inspect(|_| applied()),

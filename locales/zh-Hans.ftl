@@ -596,3 +596,12 @@ global-font-applied = 已保存 GTK、Qt 和 labwc 的界面字体。
 global-font-restart = 已打开的应用可能需要重启。Qt 通过 qt5ct 或 qt6ct 使用此字体。
 session-font-preference = 会话字体 · { $error }
 invalid-global-font-block = gtk.css 中由面板管理的字体块不完整。
+
+task-scroll-left = 向左滚动任务栏
+task-scroll-right = 向右滚动任务栏
+lock-indicator = 锁定
+idle-lock-status = 空闲时锁定
+idle-suspend-status = 空闲时挂起
+idle-timer-on = 开启
+idle-timer-off = 关闭
+idle-timer-minutes = { $a1 } 分钟

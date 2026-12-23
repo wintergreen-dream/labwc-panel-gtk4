@@ -244,7 +244,7 @@ const SOURCES: &[Source] = &[
 ];
 const CUSTOM: u32 = 1;
 
-#[derive(Clone, Default)]
+#[derive(Clone, Default, PartialEq)]
 enum Choice {
     #[default]
     Default,
@@ -505,6 +505,8 @@ fn apply_status(label: &gtk::Label, result: Result<&str, Error>) {
 
 pub(super) struct Editor {
     rows: Rc<Vec<ColorRow>>,
+    accent_source: gtk::DropDown,
+    accent_color: gtk::ColorDialogButton,
 }
 
 impl Editor {
@@ -537,6 +539,33 @@ impl Editor {
             "interface-color-preset",
         ))]);
         page.append(&preset);
+
+        let saved_accent = super::panel_accent(&config);
+        let accent_source = gtk::DropDown::from_strings(&[tr("gtk-accent"), tr("custom-color")]);
+        accent_source.set_selected(if saved_accent.is_some() { 1 } else { 0 });
+        accent_source.update_property(&[gtk::accessible::Property::Label(tr("panel-accent-color"))]);
+        let accent_dialog = gtk::ColorDialog::builder()
+            .title(tr("panel-accent-color"))
+            .with_alpha(false)
+            .build();
+        let accent_color = gtk::ColorDialogButton::new(Some(accent_dialog));
+        accent_color.update_property(&[gtk::accessible::Property::Label(tr("panel-accent-color"))]);
+        accent_color.set_rgba(&saved_accent.unwrap_or_else(|| {
+            gdk::RGBA::parse("#3584e4").expect("valid Adwaita blue")
+        }));
+        accent_color.set_sensitive(accent_source.selected() == 1);
+        let picker = accent_color.clone();
+        accent_source
+            .connect_selected_notify(move |source| picker.set_sensitive(source.selected() == 1));
+        let accent_controls = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        let accent_label = gtk::Label::new(Some(tr("panel-accent-color")));
+        accent_label.set_xalign(0.0);
+        accent_label.set_hexpand(true);
+        accent_label.set_wrap(true);
+        accent_controls.append(&accent_label);
+        accent_controls.append(&accent_source);
+        accent_controls.append(&accent_color);
+        page.append(&accent_controls);
 
         let save_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         let name = gtk::Entry::builder()
@@ -683,7 +712,11 @@ impl Editor {
             }
         });
 
-        let editor = Self { rows };
+        let editor = Self {
+            rows,
+            accent_source,
+            accent_color,
+        };
         save.connect_clicked({
             let rows = editor.rows.clone();
             let preset = preset.downgrade();
@@ -726,15 +759,37 @@ impl Editor {
 
     pub(super) fn apply(&self, config: &Config) -> Result<String, Error> {
         let colors = self.rows.iter().map(ColorRow::choice).collect::<Vec<_>>();
-        let modern = gtk::minor_version() >= 16;
-        let changes =
-            interface_css::changes(|gtk4| global_stylesheet(&colors, gtk4, gtk4 && modern))?;
-        super::transaction::install(&changes, None, &config.options.path, || {
-            config.update(|candidate| write(&candidate.keys, ACTIVE, &colors))
-        })?;
-        super::reload_interface();
+        let accent = (self.accent_source.selected() == 1)
+            .then(|| self.accent_color.rgba().to_string());
+        let save = || {
+            config.update(|candidate| {
+                write(&candidate.keys, ACTIVE, &colors);
+                if let Some(accent) = &accent {
+                    candidate.keys.set_string("panel", "accent-color", accent);
+                } else {
+                    let _ = candidate.keys.remove_key("panel", "accent-color");
+                }
+            })
+        };
+
+        let interface_changed = colors != read(&config.keys, ACTIVE);
+        if interface_changed {
+            let modern = gtk::minor_version() >= 16;
+            let changes =
+                interface_css::changes(|gtk4| global_stylesheet(&colors, gtk4, gtk4 && modern))?;
+            super::transaction::install(&changes, None, &config.options.path, save)?;
+            super::reload_interface();
+        } else {
+            save()?;
+        }
         refresh(config);
-        Ok(tr("colors-applied-open-gtk-applications-may-need-to-restart").into())
+        super::refresh_panel_accent(config);
+        let status = if interface_changed {
+            "colors-applied-open-gtk-applications-may-need-to-restart"
+        } else {
+            "settings-applied-and-saved"
+        };
+        Ok(tr(status).into())
     }
 }
 

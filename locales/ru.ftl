@@ -600,3 +600,12 @@ global-font-applied = Шрифт интерфейса сохранён для GT
 global-font-restart = Открытые приложения могут потребовать перезапуск. Qt использует этот шрифт через qt5ct или qt6ct.
 session-font-preference = Шрифт сеанса · { $error }
 invalid-global-font-block = Блок шрифта в gtk.css не завершён.
+
+task-scroll-left = Прокрутить панель задач влево
+task-scroll-right = Прокрутить панель задач вправо
+lock-indicator = Блокировка
+idle-lock-status = Блокировка при простое
+idle-suspend-status = Сон при простое
+idle-timer-on = Включено
+idle-timer-off = Выключено
+idle-timer-minutes = { $a1 } мин

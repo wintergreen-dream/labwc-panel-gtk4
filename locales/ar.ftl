@@ -603,3 +603,12 @@ global-font-applied = حُفظ خط الواجهة لـ GTK وQt وlabwc.
 global-font-restart = قد تحتاج التطبيقات المفتوحة إلى إعادة التشغيل. يستخدم Qt الخط عبر qt5ct أو qt6ct.
 session-font-preference = خط الجلسة · { $error }
 invalid-global-font-block = كتلة الخط المُدارة في gtk.css غير مكتملة.
+
+task-scroll-left = تمرير شريط المهام إلى اليسار
+task-scroll-right = تمرير شريط المهام إلى اليمين
+lock-indicator = القفل
+idle-lock-status = القفل عند الخمول
+idle-suspend-status = السكون عند الخمول
+idle-timer-on = مفعّل
+idle-timer-off = معطّل
+idle-timer-minutes = { $a1 } دقيقة

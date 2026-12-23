@@ -599,3 +599,12 @@ global-font-applied = Police de l’interface enregistrée pour GTK, Qt et labwc
 global-font-restart = Il peut être nécessaire de relancer les applications ouvertes. Qt utilise la police via qt5ct ou qt6ct.
 session-font-preference = Police de la session · { $error }
 invalid-global-font-block = Le bloc de police géré dans gtk.css est incomplet.
+
+task-scroll-left = Faire défiler la barre des tâches vers la gauche
+task-scroll-right = Faire défiler la barre des tâches vers la droite
+lock-indicator = Verrouillage
+idle-lock-status = Verrouillage en cas d’inactivité
+idle-suspend-status = Mise en veille en cas d’inactivité
+idle-timer-on = Activé
+idle-timer-off = Désactivé
+idle-timer-minutes = { $a1 } min
