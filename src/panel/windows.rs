@@ -113,34 +113,108 @@ pub struct TaskScroll {
 }
 
 impl TaskScroll {
-    pub fn new(scroller: &gtk::ScrolledWindow, tasks: &gtk::Box, width: i32) -> Self {
+    pub fn new(
+        scroller: &gtk::ScrolledWindow,
+        tasks: &gtk::Box,
+        width: i32,
+    ) -> (Self, gtk::Box) {
         let adjustment = scroller.hadjustment();
         let pending = Rc::new(Cell::new(None));
-        let cancel = pending.clone();
-        let manual = adjustment.clone();
         let step = Rc::new(Cell::new(width));
-        let scroll_step = step.clone();
+        let move_by = {
+            let pending = pending.clone();
+            let adjustment = adjustment.clone();
+            let step = step.clone();
+            move |delta: f64| {
+                if delta != 0.0 {
+                    pending.take();
+                    adjustment.set_value(adjustment.value() + delta * f64::from(step.get()));
+                }
+            }
+        };
+        let scroll_by = move_by.clone();
         let scroll = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::BOTH_AXES);
         scroll.connect_scroll(move |_, dx, dy| {
             let delta = if dy.abs() > dx.abs() { dy } else { dx };
-            if delta != 0.0 {
-                cancel.take();
-                let max = (manual.upper() - manual.page_size()).max(manual.lower());
-                manual.set_value(
-                    (manual.value() + delta * f64::from(scroll_step.get()))
-                        .clamp(manual.lower(), max),
-                );
-            }
+            scroll_by(delta);
             glib::Propagation::Stop
         });
         scroller.add_controller(scroll);
+        const ARROW_WIDTH: i32 = 16;
+        let group = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        let rtl = group.direction() == gtk::TextDirection::Rtl;
+        let arrow = |icon, caption, delta| {
+            let button = super::popup_button(None);
+            button.add_css_class("task-scroll-arrow");
+            button.set_width_request(ARROW_WIDTH);
+            button.set_tooltip_text(Some(caption));
+            button.update_property(&[gtk::accessible::Property::Label(caption)]);
+            let image = gtk::Image::from_icon_name(icon);
+            image.set_pixel_size(12);
+            button.set_child(Some(&image));
+            button.set_visible(false);
+            let move_by = move_by.clone();
+            button.connect_clicked(move |_| move_by(delta));
+            button
+        };
+        let backward = arrow(
+            "pan-start-symbolic",
+            tr(if rtl { "task-scroll-right" } else { "task-scroll-left" }),
+            -1.0,
+        );
+        let forward = arrow(
+            "pan-end-symbolic",
+            tr(if rtl { "task-scroll-left" } else { "task-scroll-right" }),
+            1.0,
+        );
+        group.append(&backward);
+        group.append(scroller);
+        group.append(&forward);
+
+        let backward = backward.downgrade();
+        let forward = forward.downgrade();
+        let update_buttons = {
+            let backward = backward.clone();
+            let forward = forward.clone();
+            move |adjustment: &gtk::Adjustment| {
+                let end = adjustment.upper() - adjustment.page_size();
+                if let Some(backward) = backward.upgrade() {
+                    backward.set_sensitive(adjustment.value() > adjustment.lower() + 0.5);
+                }
+                if let Some(forward) = forward.upgrade() {
+                    forward.set_sensitive(adjustment.value() < end - 0.5);
+                }
+            }
+        };
+        let update_direction = update_buttons.clone();
+        adjustment.connect_changed(move |adjustment| {
+            let (Some(backward), Some(forward)) = (backward.upgrade(), forward.upgrade()) else {
+                return;
+            };
+            let overflow = adjustment.upper() - adjustment.lower() - adjustment.page_size();
+            // Compare with the space available without the arrows to avoid layout oscillation.
+            let reserved = if backward.is_visible() {
+                f64::from(2 * ARROW_WIDTH)
+            } else {
+                0.0
+            };
+            let show = overflow > reserved + 0.5;
+            backward.set_visible(show);
+            forward.set_visible(show);
+            update_direction(adjustment);
+        });
+        adjustment.connect_value_changed(update_buttons);
+
         let drag = TaskDrag::attach(tasks, Some(&adjustment), |_, _| true);
-        Self {
-            adjustment,
-            step,
-            pending,
-            drag,
-        }
+        (
+            Self {
+                adjustment,
+                step,
+                pending,
+                drag,
+            },
+            group,
+        )
     }
 
     fn reveal(&self, tasks: &gtk::Box, button: &gtk::Button) {

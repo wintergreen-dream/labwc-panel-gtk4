@@ -596,3 +596,12 @@ global-font-applied = GTK, Qt және labwc үшін интерфейс қар�
 global-font-restart = Ашық қолданбаларды қайта іске қосу қажет болуы мүмкін. Qt бұл қаріпті qt5ct немесе qt6ct арқылы пайдаланады.
 session-font-preference = Сеанс қарпі · { $error }
 invalid-global-font-block = gtk.css файлындағы қаріп блогы аяқталмаған.
+
+task-scroll-left = Тапсырмалар жолағын солға жылжыту
+task-scroll-right = Тапсырмалар жолағын оңға жылжыту
+lock-indicator = Құлыптау
+idle-lock-status = Әрекетсіз кезде құлыптау
+idle-suspend-status = Әрекетсіз кезде ұйқыға өту
+idle-timer-on = Қосулы
+idle-timer-off = Өшірулі
+idle-timer-minutes = { $a1 } мин

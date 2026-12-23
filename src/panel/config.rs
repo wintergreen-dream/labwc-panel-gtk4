@@ -9,12 +9,12 @@ use std::{
 
 const KEY_FILE_FLAGS: KeyFileFlags =
     KeyFileFlags::KEEP_COMMENTS.union(KeyFileFlags::KEEP_TRANSLATIONS);
-const LAYOUT_VERSION: i32 = 9;
+const LAYOUT_VERSION: i32 = 10;
 
-pub const LAYOUT: &str = "menu, launchers, tasks, stretch, wifi, bluetooth, volume, brightness, battery, keyboard, memory, theme, screenshot, clipboard, displays, notifications, tray, clock, desktop";
+pub const LAYOUT: &str = "menu, launchers, tasks, stretch, wifi, bluetooth, volume, brightness, battery, keyboard, memory, theme, screenshot, clipboard, displays, notifications, locking, tray, clock, desktop";
 const SYSTEM_MODULES: &[&str] = &["volume", "brightness", "battery"];
 pub const LAUNCHERS: &str = "@files, @terminal, @browser";
-pub const DEFAULT_TRAY: &str = "bluetooth, volume, brightness, theme";
+pub const DEFAULT_TRAY: &str = "bluetooth, volume, brightness, theme, locking";
 pub const TRAY_INDICATORS: &[(&str, &str)] = &[
     ("wifi", "Wi-Fi"),
     ("bluetooth", "Bluetooth"),
@@ -28,6 +28,7 @@ pub const TRAY_INDICATORS: &[(&str, &str)] = &[
     ("clipboard", "clipboard"),
     ("displays", "displays"),
     ("notifications", "notifications-center"),
+    ("locking", "lock-indicator"),
     ("clock", "clock-and-date"),
 ];
 pub const PANEL_ICON_SIZES: [(&str, &str, i32); 3] = [
@@ -125,6 +126,7 @@ pub const COMPONENTS: &[(&str, &str)] = &[
     ("clipboard", "clipboard"),
     ("displays", "displays"),
     ("notifications", "notifications-center"),
+    ("locking", "lock-indicator"),
     ("tray", "tray"),
     ("clock", "clock-and-date"),
     ("desktop", "desktop"),
@@ -379,6 +381,18 @@ impl Config {
                     .position(|item| matches!(item.as_str(), "tray" | "clock" | "desktop"))
                     .unwrap_or(items.len());
                 items.insert(position, "notifications".to_owned());
+            }
+            if version < 10 && !items.iter().any(|item| item == "locking") {
+                let position = items
+                    .iter()
+                    .position(|item| matches!(item.as_str(), "tray" | "clock" | "desktop"))
+                    .unwrap_or(items.len());
+                items.insert(position, "locking".to_owned());
+                let mut tray = keys
+                    .string("tray", "items")
+                    .map_or_else(|_| split(DEFAULT_TRAY), |items| split(&items));
+                set_tray_placement(&mut tray, "locking", true);
+                keys.set_string("tray", "items", &tray.join(", "));
             }
             keys.set_string("panel", "layout", &items.join(", "));
         }
@@ -826,7 +840,7 @@ mod tests {
     }
 
     #[test]
-    fn display_and_notification_indicators_are_added_once_when_upgrading() {
+    fn new_tray_indicators_are_added_once_when_upgrading() {
         let dir = TestDirectory::new();
         let path = dir.0.join("panel.ini");
         fs::write(
@@ -842,11 +856,12 @@ mod tests {
                 "tasks",
                 "displays",
                 "notifications",
+                "locking",
                 "tray",
                 "clock"
             ]
         );
-        assert_eq!(config.tray_items(), ["clock"]);
+        assert_eq!(config.tray_items(), ["clock", "locking"]);
         config
             .update(|candidate| {
                 candidate

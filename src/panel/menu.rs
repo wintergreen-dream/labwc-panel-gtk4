@@ -250,10 +250,9 @@ pub fn button(
     status.add_css_class("error");
     applications.append(&status);
 
-    let right = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    right.add_css_class("applications-right");
-    right.append(&gtk::Separator::new(gtk::Orientation::Vertical));
     let places = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    places.add_css_class("applications-right");
+    places.set_margin_start(8);
     places.set_hexpand(true);
     let action_status = gtk::Label::new(None);
     action_status.set_wrap(true);
@@ -277,11 +276,10 @@ pub fn button(
         config.menu_number(config::ACTION_ICON_SIZE),
         content_width * 2 / 5,
     ));
-    right.append(&places);
 
     // Five homogeneous columns provide a stable 3:2 split at any menu width.
     root.attach(&left, 0, 0, 3, 1);
-    root.attach(&right, 3, 0, 2, 1);
+    root.attach(&places, 3, 0, 2, 1);
     popup.set_child(Some(&root));
 
     let menu = Rc::new(Menu {

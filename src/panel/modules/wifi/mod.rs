@@ -428,40 +428,43 @@ impl Wifi {
             }
             for ap in &status.networks {
                 let line = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-                line.append(&gtk::Image::from_icon_name(signal_icon(ap.strength)));
+                let signal = gtk::Image::from_icon_name(signal_icon(ap.strength));
+                signal.set_pixel_size(16);
+                line.append(&signal);
                 let label = gtk::Label::new(Some(&ap.name()));
                 label.set_xalign(0.0);
                 label.set_hexpand(true);
                 label.set_ellipsize(gtk::pango::EllipsizeMode::End);
                 line.append(&label);
-                if status.current.as_ref() == Some(ap) {
-                    line.append(&gtk::Image::from_icon_name("object-select-symbolic"));
-                    line.set_tooltip_text(Some(tr("connected-2")));
-                    self.list.append(
-                        &gtk::ListBoxRow::builder()
-                            .activatable(false)
-                            .child(&line)
-                            .build(),
-                    );
-                    continue;
+                let current = status.current.as_ref() == Some(ap);
+                let marker = gtk::Image::new();
+                marker.set_pixel_size(16);
+                marker.set_size_request(16, 16);
+                if current {
+                    marker.set_icon_name(Some("object-select-symbolic"));
+                } else if ap.is_secured() {
+                    marker.set_icon_name(Some("network-wireless-encrypted-symbolic"));
                 }
-                if ap.is_secured() {
-                    line.append(&gtk::Image::from_icon_name(
-                        "network-wireless-encrypted-symbolic",
-                    ));
-                }
+                line.append(&marker);
+
                 let button = gtk::Button::builder().child(&line).build();
                 button.add_css_class("flat");
-                let weak = Rc::downgrade(self);
-                let ap = ap.clone();
-                button.connect_clicked(move |_| {
-                    if let Some(wifi) = weak.upgrade() {
-                        wifi.select_network(ap.clone());
-                    }
-                });
+                if current {
+                    button.set_focusable(false);
+                    button.set_can_target(false);
+                } else {
+                    let weak = Rc::downgrade(self);
+                    let ap = ap.clone();
+                    button.connect_clicked(move |_| {
+                        if let Some(wifi) = weak.upgrade() {
+                            wifi.select_network(ap.clone());
+                        }
+                    });
+                }
                 self.list.append(
                     &gtk::ListBoxRow::builder()
                         .activatable(false)
+                        .tooltip_text(if current { tr("connected-2") } else { "" })
                         .child(&button)
                         .build(),
                 );

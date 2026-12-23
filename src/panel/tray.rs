@@ -155,7 +155,7 @@ impl Row {
         });
         let key_is_clock = key == "clock";
         let is_monitor = key == "memory";
-        let has_tray_summary = matches!(key, "screenshot" | "clipboard");
+        let has_tray_summary = matches!(key, "screenshot" | "clipboard" | "locking");
         let key = key.to_owned();
         let live_value = value.downgrade();
         let show_value = Rc::new(Cell::new(true));
@@ -271,7 +271,7 @@ fn status(button: &gtk::Button, key: &str) -> String {
             _ => text.into(),
         },
         "displays" | "notifications" => String::new(),
-        "screenshot" | "clipboard" => button
+        "screenshot" | "clipboard" | "locking" => button
             .downcast_ref::<super::PanelButton>()
             .map_or_else(String::new, |button| button.tray_summary()),
         _ => text.into(),

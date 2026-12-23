@@ -49,7 +49,7 @@ To update, run `bash install.sh` in the new source directory and restart the pan
 
 Open **Panel Settings** from the application menu or from the panel's context menu. Right-click the panel's menu button or an empty spot to open the context menu with **Panel Settings**, **Terminal**, and **Browser**. Settings are applied while the panel is running. The settings window runs in its own process and exits when closed.
 
-Under **Appearance → Panel accent color**, select the GTK theme accent or pick a custom color and click **Apply**. The choice applies to the panel, its menus, and its settings window. In `panel.ini` set `accent-color` under `[panel]`, for example `accent-color=#3584e4`, or remove the key to use the theme accent.
+Under **Themes → Interface colors**, choose the panel accent below the presets and click **Apply colors**. The choice applies to the panel, its menus, and its settings window. In `panel.ini` set `accent-color` under `[panel]`, for example `accent-color=#3584e4`, or remove the key to use the theme accent.
 
 In **Items** and **Shortcuts**, use the arrows or drag handles to move items. The insertion marker shows where the item will land. Alt+Up and Alt+Down move the selected item from the keyboard. The remove button removes an item, and **Restore** brings back the last removed item before you apply. The add button opens a searchable list and inserts the new entry after the current selection. Command-line size overrides disable the corresponding fields in **Appearance**.
 
@@ -63,9 +63,10 @@ Translations are stored in `locales/*.ftl`. The installer copies them to `${XDG_
 
 | Element | Controls |
 | --- | --- |
-| Taskbar | Click to activate or minimize a window. Right-click for window actions or to pin its application. Drag within the taskbar to reorder window buttons, or scroll to reach buttons off screen. The active window is scrolled into view when you switch windows. Task buttons show the window title and fall back to the application name. While dragging a file, pause over a target window's button and then drop the file inside the raised window. |
+| Taskbar | Click to activate or minimize a window. Right-click for window actions or to pin its application. Drag within the taskbar to reorder window buttons, or use the scroll controls that appear when the taskbar overflows. The active window is scrolled into view when you switch windows. Task buttons show the window title and fall back to the application name. While dragging a file, pause over a target window's button and then drop the file inside the raised window. |
 | Launchers | Click to launch an application or switch to its windows. Drag to reorder. Right-click for unpinning and any actions declared in the application's `.desktop` file. |
 | Indicators and tray | Right-click an indicator and choose **Hide from panel** or **Show on panel**, or drag it between the panel and tray. **Items** controls ordering and visibility. Bluetooth, brightness, theme, screenshots, clipboard, displays, and notifications are in the tray by default. |
+| Lock | Click to see idle locking, idle suspend, and locking before sleep. When idle locking is enabled, the tray shows its estimated local time. |
 | Date and time | Click to open the calendar. Set the date format and seconds in **Indicators**. |
 | Keyboard layout | Click for the XKB layout list. Before the compositor reports its active group, the panel shows the initial layout. Layout switching uses the optional `[keyboard] switch-command`. Leave it empty for a read-only indicator. The default command sends Ctrl+Shift through `ydotool` and requires a running `ydotoold` with access to `/dev/uinput`. |
 | Show desktop | Hover to peek at the desktop, or click to leave the windows minimized until the next click. |

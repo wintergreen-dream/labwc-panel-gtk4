@@ -266,6 +266,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
         #labwc-panel popover.indicator-tray .tray-icon button.panel-button { padding: 0; }
         #labwc-panel button.battery image.error { color: @error_color; }
         #labwc-panel button.task { padding-left: 0; }
+        #labwc-panel button.task-scroll-arrow { padding: 0; }
         #labwc-panel button.launcher.insert-left,
         #labwc-panel button.task.insert-left { box-shadow: inset 2px 0 currentColor; }
         #labwc-panel button.launcher.insert-right,
@@ -344,7 +345,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
         .build();
     task_scroll.set_kinetic_scrolling(false);
     let width = config.task_width();
-    let task_scrolling = windows::TaskScroll::new(&task_scroll, &tasks, width);
+    let (task_scrolling, taskbar) = windows::TaskScroll::new(&task_scroll, &tasks, width);
     let launchers = Rc::new(apps::Launchers::new(config.clone()));
     let windows = match windows::Windows::connect(
         &tasks,
@@ -393,11 +394,11 @@ pub fn run() -> Result<(), Box<dyn Error>> {
         launchers,
         windows,
         clipboard: Rc::new(OnceCell::new()),
-        task_scroll,
+        taskbar,
         keyboard,
         desktop,
         settings: RefCell::new(None),
-        desktop_session: desktop_session::Desktop::new(),
+        desktop_session: Rc::new(desktop_session::Desktop::new()),
         display_runtime: displays::Runtime::new(&display, &win, config.clone()),
         items: RefCell::new(Vec::new()),
         applied: RefCell::new(None),
@@ -470,6 +471,7 @@ struct AppliedSettings {
     battery_threshold: u8,
     theme_mode: Option<bool>,
     brightness_device: Option<String>,
+    locking: desktop_session::IdleOptions,
 }
 
 struct Panel {
@@ -480,11 +482,11 @@ struct Panel {
     launchers: Rc<apps::Launchers>,
     windows: Option<Rc<RefCell<windows::Windows>>>,
     clipboard: Rc<OnceCell<modules::clipboard::Clipboard>>,
-    task_scroll: gtk::ScrolledWindow,
+    taskbar: gtk::Box,
     keyboard: gtk::Button,
     desktop: gtk::Button,
     settings: RefCell<Option<gio::Subprocess>>,
-    desktop_session: desktop_session::Desktop,
+    desktop_session: Rc<desktop_session::Desktop>,
     display_runtime: displays::Runtime,
     items: RefCell<Vec<PanelItem>>,
     applied: RefCell<Option<AppliedSettings>>,
@@ -628,7 +630,8 @@ impl Panel {
     }
 
     fn apply_settings(self: &Rc<Self>, restored: bool) {
-        self.desktop_session.apply(&self.config);
+        let locking = desktop_session::IdleOptions::read(&self.config);
+        self.desktop_session.apply(locking);
         self.display_runtime.sync();
         let current = AppliedSettings {
             height: self.config.height(),
@@ -642,6 +645,7 @@ impl Panel {
             battery_threshold: self.config.battery_threshold(),
             theme_mode: theme::saved_mode(&self.config),
             brightness_device: self.config.brightness_device(),
+            locking,
         };
         let mut applied = self.applied.borrow_mut();
         let old = applied.as_ref();
@@ -681,6 +685,7 @@ impl Panel {
                 || (key == "memory" && old.is_none_or(|old| old.monitor != current.monitor))
                 || (key == "battery"
                     && old.is_none_or(|old| old.battery_threshold != current.battery_threshold))
+                || (key == "locking" && old.is_none_or(|old| old.locking != current.locking))
                 || (key == "brightness"
                     && old.is_none_or(|old| old.brightness_device != current.brightness_device))
                 || (key == "theme"
@@ -904,7 +909,7 @@ impl Panel {
                 button.add_css_class("panel-menu-button");
                 (button.upcast(), None)
             }
-            "tasks" => (self.task_scroll.clone().upcast(), None),
+            "tasks" => (self.taskbar.clone().upcast(), None),
             "keyboard" => (self.keyboard.clone().upcast(), None),
             "desktop" => (self.desktop.clone().upcast(), None),
             "memory" => (
@@ -948,6 +953,11 @@ impl Panel {
                     None,
                 )
             }
+            "locking" => (
+                desktop_session::indicator(&self.win, height, settings.locking, &self.desktop_session)
+                    .upcast(),
+                None,
+            ),
             "wifi" => module(modules::wifi::start(&self.win, height)),
             "bluetooth" => module(modules::bluetooth::start(&self.win, height)),
             "volume" => module(modules::volume::start(&self.win, height)),
