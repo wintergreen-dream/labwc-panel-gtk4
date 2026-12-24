@@ -264,6 +264,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
         popover.applications-menu row.drop-after { box-shadow: inset 0 -2px currentColor; }
         #labwc-panel-settings row.drop-before { box-shadow: inset 0 2px currentColor; }
         #labwc-panel-settings row.drop-after { box-shadow: inset 0 -2px currentColor; }
+        #labwc-panel button.panel-square,
         #labwc-panel button.launcher,
         #labwc-panel button.system-module,
         #labwc-panel button.desktop { padding: 0; }
@@ -369,7 +370,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     let taskbar = windows::TaskScroll::new(&task_scroll, &tasks);
     let vertical = config.panel_edge().vertical();
     let orientation = if vertical { gtk::Orientation::Vertical } else { gtk::Orientation::Horizontal };
-    taskbar.configure(orientation, if vertical { height } else { width });
+    taskbar.configure(orientation, if vertical { height } else { width }, height);
     let launchers = Rc::new(apps::Launchers::new(config.clone()));
     let windows = match windows::Windows::connect(
         &tasks,
@@ -395,7 +396,6 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     keyboard_menu::attach(&win, &keyboard, windows.as_ref(), config.clone());
     let desktop = popup_button(None);
     desktop.add_css_class("desktop");
-    desktop.set_size_request(10, -1);
     desktop.set_tooltip_text(Some(tr("show-desktop")));
     if let Some(windows) = &windows {
         let toggle = windows.clone();
@@ -718,8 +718,6 @@ impl Panel {
                 self.win.remove_css_class("panel-vertical");
             }
             self.root.set_orientation(orientation);
-            let (width, height) = if vertical { (-1, 10) } else { (10, -1) };
-            self.desktop.set_size_request(width, height);
             if let Some(arrow) = self.tray.button.child().and_downcast::<gtk::Image>() {
                 arrow.set_icon_name(Some(match current.edge {
                     Top => "pan-down-symbolic",
@@ -735,9 +733,12 @@ impl Panel {
             self.root.set_size_request(width, height);
             self.win.set_default_size(width, height);
             self.win.set_exclusive_zone(thickness);
-            self.tray.button.set_size_request(thickness, if vertical { thickness } else { -1 });
         }
-        self.taskbar.configure(orientation, if vertical { current.height } else { current.task_width });
+        self.taskbar.configure(
+            orientation,
+            if vertical { current.height } else { current.task_width },
+            current.height,
+        );
         if (height_changed || edge_changed
             || old.is_none_or(|old| {
                 old.task_width != current.task_width || old.icons[1] != current.icons[1]
@@ -823,6 +824,7 @@ impl Panel {
                         .iter()
                         .find_map(|(id, name)| (*id == item.key).then_some(*name))
                         .expect("indicator name");
+                    button.remove_css_class("panel-square");
                     let row = self.tray.row(button, &item.key, tr(name));
                     if let Some(menu) = &item.placement_menu {
                         menu.attach_to_row(&row.widget);
@@ -838,6 +840,18 @@ impl Panel {
                     self.detach_item(item);
                 }
                 if let Some(button) = item.widget.downcast_ref::<gtk::Button>() {
+                    let square = vertical || match item.key.as_str() {
+                        "clock" => false,
+                        "memory" => settings.monitor.0 == 2,
+                        "menu" => self.config.menu_button_mode() == 1,
+                        _ => true,
+                    };
+                    if square {
+                        button.add_css_class("panel-square");
+                    } else {
+                        button.remove_css_class("panel-square");
+                    }
+                    button.set_size_request(if square { height } else { -1 }, height);
                     match item.key.as_str() {
                         "clock" => {
                             let (icon, label) = text_indicator_parts(button);
@@ -986,7 +1000,6 @@ impl Panel {
                 .and_then(gtk::Button::child)
                 .and_downcast::<gtk::Image>()
         {
-            item.widget.set_size_request(height, -1);
             icon.set_pixel_size(panel_icon_size(height, icon_size));
         }
     }

@@ -156,7 +156,7 @@ pub fn launcher(
 ) -> gtk::Button {
     let button = super::popup_button(None);
     button.add_css_class("launcher");
-    button.set_size_request(height, -1);
+    button.set_size_request(height, height);
     let image = super::panel_icon(height, icon_size);
     let (name, icon) = shortcut_details(id);
     image.set_from_gicon(&icon);

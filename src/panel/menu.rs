@@ -184,6 +184,8 @@ pub fn button(
     button.update_property(&[gtk::accessible::Property::Label(label)]);
     if mode != 0 {
         let content = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        content.set_halign(gtk::Align::Center);
+        content.set_valign(gtk::Align::Center);
         let image = menu_button_image(
             &button,
             &config.get(config::MENU_BUTTON_GROUP, "icon", config::MENU_ICON),
