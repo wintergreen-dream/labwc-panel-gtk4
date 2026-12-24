@@ -105,8 +105,6 @@ enum Desktop {
     Locked,
 }
 
-const SCROLL_ARROW_SIZE: i32 = 16;
-
 pub struct TaskScroll {
     pub widget: gtk::Box,
     scroller: gtk::ScrolledWindow,
@@ -114,6 +112,7 @@ pub struct TaskScroll {
     backward: gtk::Button,
     forward: gtk::Button,
     step: Cell<i32>,
+    arrow_size: Cell<i32>,
     pending: Rc<Cell<Option<glib::WeakRef<gtk::Button>>>>,
     drag: Rc<TaskDrag>,
 }
@@ -124,8 +123,7 @@ impl TaskScroll {
             let button = super::popup_button(None);
             button.add_css_class("task-scroll-arrow");
             button.set_visible(false);
-            let icon = gtk::Image::new();
-            icon.set_pixel_size(12);
+            let icon = super::panel_icon(24, 18);
             button.set_child(Some(&icon));
             button
         };
@@ -136,6 +134,7 @@ impl TaskScroll {
             backward: arrow(),
             forward: arrow(),
             step: Cell::new(0),
+            arrow_size: Cell::new(0),
             pending: Rc::new(Cell::new(None)),
             drag: TaskDrag::attach(tasks, Some(scroller), |_, _| true),
         });
@@ -183,8 +182,15 @@ impl TaskScroll {
         state
     }
 
-    pub fn configure(&self, orientation: gtk::Orientation, step: i32) {
+    pub fn configure(&self, orientation: gtk::Orientation, step: i32, thickness: i32) {
         let first = self.step.replace(step) == 0;
+        if self.arrow_size.replace(thickness) != thickness {
+            for button in [&self.backward, &self.forward] {
+                button.set_size_request(thickness, thickness);
+                button.child().and_downcast::<gtk::Image>().expect("scroll arrow icon")
+                    .set_pixel_size(super::panel_icon_size(thickness, 18));
+            }
+        }
         if !first && self.tasks.orientation() == orientation {
             return;
         }
@@ -227,8 +233,6 @@ impl TaskScroll {
             button.update_property(&[gtk::accessible::Property::Label(caption)]);
             button.child().and_downcast::<gtk::Image>().expect("scroll arrow icon")
                 .set_icon_name(Some(icon));
-            let (width, height) = if vertical { (-1, SCROLL_ARROW_SIZE) } else { (SCROLL_ARROW_SIZE, -1) };
-            button.set_size_request(width, height);
         }
     }
 
@@ -254,7 +258,7 @@ impl TaskScroll {
         if update_visibility {
             // Compare with the space available without the arrows to avoid layout oscillation.
             let reserved = if self.backward.is_visible() {
-                f64::from(2 * SCROLL_ARROW_SIZE)
+                f64::from(2 * self.arrow_size.get())
             } else {
                 0.0
             };
@@ -477,10 +481,10 @@ impl Windows {
         for widget in self.tasks.iter().filter_map(|task| task.widget.as_ref()) {
             widget.button.set_size_request(
                 if vertical { height } else { width },
-                if vertical { height } else { -1 },
+                height,
             );
             widget.name.set_visible(!vertical);
-            widget.icon_cell.set_size_request(cell_width, -1);
+            widget.icon_cell.set_size_request(cell_width, cell_width);
             widget.image.set_pixel_size(super::panel_icon_size(
                 height,
                 self.icon_size.min(cell_width - 6),
@@ -498,13 +502,13 @@ impl Windows {
         let vertical = self.task_box.orientation() == gtk::Orientation::Vertical;
         button.set_size_request(
             if vertical { self.height } else { self.width },
-            if vertical { self.height } else { -1 },
+            self.height,
         );
         button.set_hexpand(false);
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         let icon_cell = gtk::CenterBox::new();
         let cell_width = if vertical { self.height } else { self.height.min(self.width - 16) };
-        icon_cell.set_size_request(cell_width, -1);
+        icon_cell.set_size_request(cell_width, cell_width);
         let image = super::panel_icon(self.height, self.icon_size.min(cell_width - 6));
         icon_cell.set_center_widget(Some(&image));
         let name = gtk::Label::new(None);

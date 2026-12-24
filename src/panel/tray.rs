@@ -64,7 +64,7 @@ pub struct Row {
     icon_cell: gtk::CenterBox,
     status_signal: (glib::Object, glib::SignalHandlerId),
     tray_icon: Option<gtk::Image>,
-    square: Option<(gtk::Button, i32, i32, gtk::Align)>,
+    button: gtk::Button,
     panel_value: Option<(gtk::Label, bool)>,
 }
 
@@ -76,10 +76,7 @@ impl Row {
     }
 
     pub fn resize(&self, height: i32) {
-        if let Some((button, _, _, _)) = &self.square {
-            button.set_size_request(height, height);
-            button.set_valign(gtk::Align::Center);
-        }
+        self.button.set_size_request(height, height);
         reserve_value_width(&self.value, height);
     }
 
@@ -90,10 +87,6 @@ impl Row {
         }
         if let Some((label, visible)) = self.panel_value {
             label.set_visible(visible);
-        }
-        if let Some((button, width, height, align)) = self.square {
-            button.set_size_request(width, height);
-            button.set_valign(align);
         }
         self.icon_cell.set_center_widget(None::<&gtk::Widget>);
     }
@@ -196,14 +189,7 @@ impl Row {
             icon_cell,
             status_signal,
             tray_icon,
-            square: (key_is_clock || is_monitor).then(|| {
-                (
-                    button.clone(),
-                    button.width_request(),
-                    button.height_request(),
-                    button.valign(),
-                )
-            }),
+            button: button.clone(),
             panel_value,
         }
     }
