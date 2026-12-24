@@ -608,3 +608,12 @@ idle-suspend-status = Suspensión por inactividad
 idle-timer-on = Activado
 idle-timer-off = Desactivado
 idle-timer-minutes = { $a1 } min
+
+panel-edge = Borde de la pantalla
+panel-edge-bottom = Abajo
+panel-edge-top = Arriba
+panel-edge-left = Izquierda
+panel-edge-right = Derecha
+panel-thickness-px = Grosor del panel, px
+task-scroll-up = Desplazar la barra de tareas hacia arriba
+task-scroll-down = Desplazar la barra de tareas hacia abajo

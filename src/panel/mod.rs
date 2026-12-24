@@ -128,6 +128,21 @@ pub fn popover(parent: &impl IsA<gtk::Widget>) -> gtk::Popover {
     popup.add_css_class("labwc-panel-popover");
     popup.set_offset(0, -6);
     popup.set_parent(parent);
+    popup.connect_show(|popup| {
+        let root = popup.root().and_downcast::<gtk::Window>();
+        let has = |class| root.as_ref().is_some_and(|window| window.has_css_class(class));
+        let (position, x, y) = if has("panel-top") {
+            (gtk::PositionType::Bottom, 0, 6)
+        } else if has("panel-left") {
+            (gtk::PositionType::Right, 6, 0)
+        } else if has("panel-right") {
+            (gtk::PositionType::Left, -6, 0)
+        } else {
+            (gtk::PositionType::Top, 0, -6)
+        };
+        popup.set_position(position);
+        popup.set_offset(x, y);
+    });
     popup
 }
 
@@ -267,6 +282,15 @@ pub fn run() -> Result<(), Box<dyn Error>> {
         #labwc-panel button.battery image.error { color: @error_color; }
         #labwc-panel button.task { padding-left: 0; }
         #labwc-panel button.task-scroll-arrow { padding: 0; }
+        #labwc-panel.panel-vertical button.panel-button { padding: 0; }
+        #labwc-panel.panel-vertical button.desktop {
+            border-left: 0;
+            border-top: 1px solid alpha(currentColor, 0.35);
+        }
+        #labwc-panel button.launcher.insert-top,
+        #labwc-panel button.task.insert-top { box-shadow: inset 0 2px currentColor; }
+        #labwc-panel button.launcher.insert-bottom,
+        #labwc-panel button.task.insert-bottom { box-shadow: inset 0 -2px currentColor; }
         #labwc-panel button.launcher.insert-left,
         #labwc-panel button.task.insert-left { box-shadow: inset 2px 0 currentColor; }
         #labwc-panel button.launcher.insert-right,
@@ -326,9 +350,6 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     win.init_layer_shell();
     win.set_namespace(Some("labwc-panel-gtk4"));
     win.set_layer(Layer::Top);
-    for edge in [Edge::Left, Edge::Right, Edge::Bottom] {
-        win.set_anchor(edge, true);
-    }
     let height = config.height();
     let icons = config::PANEL_ICON_SIZES.map(|(key, _, default)| config.icon_size(key, default));
     win.set_keyboard_mode(KeyboardMode::None);
@@ -345,11 +366,14 @@ pub fn run() -> Result<(), Box<dyn Error>> {
         .build();
     task_scroll.set_kinetic_scrolling(false);
     let width = config.task_width();
-    let (task_scrolling, taskbar) = windows::TaskScroll::new(&task_scroll, &tasks, width);
+    let taskbar = windows::TaskScroll::new(&task_scroll, &tasks);
+    let vertical = config.panel_edge().vertical();
+    let orientation = if vertical { gtk::Orientation::Vertical } else { gtk::Orientation::Horizontal };
+    taskbar.configure(orientation, if vertical { height } else { width });
     let launchers = Rc::new(apps::Launchers::new(config.clone()));
     let windows = match windows::Windows::connect(
         &tasks,
-        task_scrolling,
+        taskbar.clone(),
         &keyboard,
         width,
         height,
@@ -461,6 +485,7 @@ struct PanelItem {
 }
 
 struct AppliedSettings {
+    edge: config::PanelEdge,
     height: i32,
     task_width: i32,
     icons: [i32; 3],
@@ -482,7 +507,7 @@ struct Panel {
     launchers: Rc<apps::Launchers>,
     windows: Option<Rc<RefCell<windows::Windows>>>,
     clipboard: Rc<OnceCell<modules::clipboard::Clipboard>>,
-    taskbar: gtk::Box,
+    taskbar: Rc<windows::TaskScroll>,
     keyboard: gtk::Button,
     desktop: gtk::Button,
     settings: RefCell<Option<gio::Subprocess>>,
@@ -560,7 +585,18 @@ impl Panel {
                 hit = widget.parent();
             }
             click.set_state(gtk::EventSequenceState::Claimed);
-            popup.set_pointing_to(Some(&gdk::Rectangle::new(x as i32, 0, 1, 1)));
+            let window = root.root().and_downcast::<gtk::Window>();
+            let has = |class| window.as_ref().is_some_and(|window| window.has_css_class(class));
+            let (x, y) = if has("panel-left") {
+                ((root.width() - 1).max(0), y as i32)
+            } else if has("panel-right") {
+                (0, y as i32)
+            } else if has("panel-top") {
+                (x as i32, (root.height() - 1).max(0))
+            } else {
+                (x as i32, 0)
+            };
+            popup.set_pointing_to(Some(&gdk::Rectangle::new(x, y, 1, 1)));
             toggle();
         });
         self.root.add_controller(click);
@@ -632,8 +668,8 @@ impl Panel {
     fn apply_settings(self: &Rc<Self>, restored: bool) {
         let locking = desktop_session::IdleOptions::read(&self.config);
         self.desktop_session.apply(locking);
-        self.display_runtime.sync();
         let current = AppliedSettings {
+            edge: self.config.panel_edge(),
             height: self.config.height(),
             task_width: self.config.task_width(),
             icons: config::PANEL_ICON_SIZES
@@ -650,18 +686,59 @@ impl Panel {
         let mut applied = self.applied.borrow_mut();
         let old = applied.as_ref();
         let height_changed = old.is_none_or(|old| old.height != current.height);
-        let menu_changed = height_changed || old.is_none_or(|old| old.menu != current.menu);
-        let launchers_changed = height_changed
+        let edge_changed = old.is_none_or(|old| old.edge != current.edge);
+        let vertical = current.edge.vertical();
+        let orientation = if vertical { gtk::Orientation::Vertical } else { gtk::Orientation::Horizontal };
+        let menu_changed = height_changed || edge_changed || old.is_none_or(|old| old.menu != current.menu);
+        let launchers_changed = height_changed || edge_changed
             || old.is_none_or(|old| {
                 old.launchers != current.launchers || old.icons[0] != current.icons[0]
             });
-        if height_changed {
-            self.root.set_size_request(-1, current.height);
-            self.win.set_default_size(-1, current.height);
-            self.win.set_exclusive_zone(current.height);
-            self.tray.button.set_size_request(current.height, -1);
+        if edge_changed {
+            use config::PanelEdge::{Bottom, Left, Right, Top};
+            for (layer_edge, anchored) in [
+                (Edge::Left, !vertical || current.edge == Left),
+                (Edge::Right, !vertical || current.edge == Right),
+                (Edge::Top, vertical || current.edge == Top),
+                (Edge::Bottom, vertical || current.edge == Bottom),
+            ] {
+                self.win.set_anchor(layer_edge, anchored);
+            }
+            for edge in config::PanelEdge::ALL {
+                let class = format!("panel-{}", edge.key());
+                if current.edge == edge {
+                    self.win.add_css_class(&class);
+                } else {
+                    self.win.remove_css_class(&class);
+                }
+            }
+            if vertical {
+                self.win.add_css_class("panel-vertical");
+            } else {
+                self.win.remove_css_class("panel-vertical");
+            }
+            self.root.set_orientation(orientation);
+            let (width, height) = if vertical { (-1, 10) } else { (10, -1) };
+            self.desktop.set_size_request(width, height);
+            if let Some(arrow) = self.tray.button.child().and_downcast::<gtk::Image>() {
+                arrow.set_icon_name(Some(match current.edge {
+                    Top => "pan-down-symbolic",
+                    Bottom => "pan-up-symbolic",
+                    Left => "pan-end-symbolic",
+                    Right => "pan-start-symbolic",
+                }));
+            }
         }
-        if (height_changed
+        if height_changed || edge_changed {
+            let thickness = current.height;
+            let (width, height) = if vertical { (thickness, -1) } else { (-1, thickness) };
+            self.root.set_size_request(width, height);
+            self.win.set_default_size(width, height);
+            self.win.set_exclusive_zone(thickness);
+            self.tray.button.set_size_request(thickness, if vertical { thickness } else { -1 });
+        }
+        self.taskbar.configure(orientation, if vertical { current.height } else { current.task_width });
+        if (height_changed || edge_changed
             || old.is_none_or(|old| {
                 old.task_width != current.task_width || old.icons[1] != current.icons[1]
             }))
@@ -681,6 +758,7 @@ impl Panel {
             }
             let replace = (key == "menu" && menu_changed)
                 || (key == "launchers" && launchers_changed)
+                || (edge_changed && (key == "stretch" || key.starts_with("spacer:")))
                 || (key == "clock" && old.is_none_or(|old| old.clock != current.clock))
                 || (key == "memory" && old.is_none_or(|old| old.monitor != current.monitor))
                 || (key == "battery"
@@ -707,7 +785,8 @@ impl Panel {
             }
             items.push(item);
         }
-        self.place_items(&mut items, available, current.height);
+        self.place_items(&mut items, available, &current);
+        self.display_runtime.sync();
         if !seen.contains("clipboard")
             && let Some(clipboard) = self.clipboard.get()
         {
@@ -716,7 +795,9 @@ impl Panel {
         *applied = Some(current);
     }
 
-    fn place_items(&self, items: &mut [PanelItem], unused: Vec<PanelItem>, height: i32) {
+    fn place_items(&self, items: &mut [PanelItem], unused: Vec<PanelItem>, settings: &AppliedSettings) {
+        let height = settings.height;
+        let vertical = settings.edge.vertical();
         self.tray.popup.popdown();
         let hidden = self.config.tray_items();
         let mut tray_widgets = Vec::new();
@@ -755,6 +836,30 @@ impl Panel {
             } else {
                 if item.tray_row.is_some() {
                     self.detach_item(item);
+                }
+                if let Some(button) = item.widget.downcast_ref::<gtk::Button>() {
+                    match item.key.as_str() {
+                        "clock" => {
+                            let (icon, label) = text_indicator_parts(button);
+                            icon.set_visible(vertical);
+                            label.set_visible(!vertical);
+                        }
+                        "keyboard" => {
+                            let (_, label) = text_indicator_parts(button);
+                            label.set_max_width_chars(if vertical { 3 } else { -1 });
+                            label.set_ellipsize(if vertical {
+                                gtk::pango::EllipsizeMode::End
+                            } else {
+                                gtk::pango::EllipsizeMode::None
+                            });
+                        }
+                        "memory" => {
+                            if let Some(label) = button.child().and_then(|row| row.last_child()).and_downcast::<gtk::Label>() {
+                                label.set_visible(!vertical && settings.monitor.0 != 2);
+                            }
+                        }
+                        _ => {}
+                    }
                 }
                 panel_widgets.push(item.widget.clone());
             }
@@ -893,6 +998,8 @@ impl Panel {
             (button.upcast(), Some(Box::new(module)))
         }
         let height = settings.height;
+        let vertical = settings.edge.vertical();
+        let orientation = self.root.orientation();
         let (widget, owner) = match key.as_str() {
             "menu" => {
                 let weak = Rc::downgrade(self);
@@ -909,7 +1016,7 @@ impl Panel {
                 button.add_css_class("panel-menu-button");
                 (button.upcast(), None)
             }
-            "tasks" => (self.taskbar.clone().upcast(), None),
+            "tasks" => (self.taskbar.widget.clone().upcast(), None),
             "keyboard" => (self.keyboard.clone().upcast(), None),
             "desktop" => (self.desktop.clone().upcast(), None),
             "memory" => (
@@ -972,7 +1079,7 @@ impl Panel {
                 settings.battery_threshold,
             )),
             "launchers" => {
-                let group = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+                let group = gtk::Box::new(orientation, 0);
                 let weak = Rc::downgrade(self);
                 let drag = task_drag::TaskDrag::attach(&group, None, move |source, next| {
                     weak.upgrade()
@@ -993,14 +1100,17 @@ impl Panel {
                 (group.upcast(), Some(Box::new(drag) as Box<dyn Any>))
             }
             "stretch" => {
-                let stretch = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-                stretch.set_hexpand(true);
+                let stretch = gtk::Box::new(orientation, 0);
+                stretch.set_hexpand(!vertical);
+                stretch.set_vexpand(vertical);
                 (stretch.upcast(), None)
             }
             value => {
                 let width = value.strip_prefix("spacer:")?.parse::<i32>().ok()?;
-                let spacer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-                spacer.set_size_request(width.clamp(0, 512), -1);
+                let spacer = gtk::Box::new(orientation, 0);
+                let length = width.clamp(0, 512);
+                let (width, height) = if vertical { (-1, length) } else { (length, -1) };
+                spacer.set_size_request(width, height);
                 (spacer.upcast(), None)
             }
         };

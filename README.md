@@ -75,6 +75,8 @@ Translations are stored in `locales/*.ftl`. The installer copies them to `${XDG_
 
 The default panel is 44 logical pixels tall, with 160-pixel window buttons. Launcher and task icons default to 32 pixels and indicator icons to 24 pixels. Adjust these values in **Appearance** or in `[panel]` through `height`, `task-width`, `launcher-icon-size`, `task-icon-size`, and `indicator-icon-size`.
 
+In **Panel Settings → Appearance → Screen edge**, choose Bottom, Top, Left, or Right and apply the change. Left and right use an icon-only vertical taskbar. Window titles remain available as tooltips. In `panel.ini` this is `[panel] edge=bottom|top|left|right`, and `height` is the panel thickness on any edge.
+
 ### Application menu
 
 The left column shows pinned applications. Select **All applications** to browse categories, or use the search field to look across all available applications. The application list is cached after its first load and updated when the installed applications change. Click a star to pin or unpin an application. Right-click for actions from its `.desktop` file and for panel shortcuts. Press Esc to close the menu.

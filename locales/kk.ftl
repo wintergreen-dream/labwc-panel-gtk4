@@ -605,3 +605,12 @@ idle-suspend-status = Әрекетсіз кезде ұйқыға өту
 idle-timer-on = Қосулы
 idle-timer-off = Өшірулі
 idle-timer-minutes = { $a1 } мин
+
+panel-edge = Экран жиегі
+panel-edge-bottom = Төменгі
+panel-edge-top = Жоғарғы
+panel-edge-left = Сол жақ
+panel-edge-right = Оң жақ
+panel-thickness-px = Панель қалыңдығы, пиксель
+task-scroll-up = Тапсырмалар жолағын жоғары жылжыту
+task-scroll-down = Тапсырмалар жолағын төмен жылжыту
