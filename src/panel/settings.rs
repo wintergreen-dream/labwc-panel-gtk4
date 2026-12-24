@@ -1201,7 +1201,7 @@ pub fn open(
     );
     MenuFields::attach(
         &appearance,
-        7,
+        8,
         tr("interface-language"),
         &interface_language,
     );
@@ -1209,7 +1209,7 @@ pub fn open(
     language_hint.set_wrap(true);
     language_hint.set_xalign(0.0);
     language_hint.add_css_class("dim-label");
-    appearance.attach(&language_hint, 0, 8, 2, 1);
+    appearance.attach(&language_hint, 0, 9, 2, 1);
 
     appearance.attach(
         &section_heading(tr("panel-and-window-button-sizes")),
@@ -1220,7 +1220,7 @@ pub fn open(
     );
     let icons_heading = section_heading(tr("icon-sizes-px"));
     icons_heading.set_margin_top(8);
-    appearance.attach(&icons_heading, 0, 3, 2, 1);
+    appearance.attach(&icons_heading, 0, 4, 2, 1);
     stack.add_titled(
         &scroll_page(&appearance),
         Some("appearance"),
@@ -1228,6 +1228,11 @@ pub fn open(
     );
     let width = gtk::SpinButton::with_range(48.0, 512.0, 1.0);
     let height = gtk::SpinButton::with_range(16.0, 128.0, 1.0);
+    let edges = config::PanelEdge::ALL;
+    let edge = gtk::DropDown::from_strings(&edges.map(|edge| tr(edge.label())));
+    let selected = edges.iter().position(|edge| *edge == config.panel_edge()).unwrap_or(0);
+    edge.set_selected(selected as u32);
+    MenuFields::attach(&appearance, 1, tr("panel-edge"), &edge);
     width.set_value(f64::from(config.task_width()));
     height.set_value(f64::from(config.height()));
     for (spin, override_value) in [
@@ -1239,6 +1244,14 @@ pub fn open(
             spin.set_tooltip_text(Some(tr("size-was-set-at-panel-startup")));
         }
     }
+    if config.options.task_width.is_none() {
+        let width = width.clone();
+        let update = move |edge: &gtk::DropDown| {
+            width.set_sensitive(!edges.get(edge.selected() as usize).is_some_and(|edge| edge.vertical()));
+        };
+        update(&edge);
+        edge.connect_selected_notify(update);
+    }
     let icon_sizes: Vec<_> = config::PANEL_ICON_SIZES
         .iter()
         .map(|&(id, caption, default)| {
@@ -1248,16 +1261,16 @@ pub fn open(
         })
         .collect();
     for (i, (caption, spin)) in [
-        (tr("panel-height-px"), &height),
+        (tr("panel-thickness-px"), &height),
         (tr("window-button-width-px"), &width),
     ]
     .into_iter()
     .enumerate()
     {
-        MenuFields::attach(&appearance, 1 + i as i32, caption, spin);
+        MenuFields::attach(&appearance, 2 + i as i32, caption, spin);
     }
     for (i, (_, caption, spin)) in icon_sizes.iter().enumerate() {
-        MenuFields::attach(&appearance, 4 + i as i32, caption, spin);
+        MenuFields::attach(&appearance, 5 + i as i32, caption, spin);
     }
     let tab = gtk::Box::new(gtk::Orientation::Vertical, 6);
     stack.add_titled(&tab, Some("launchers"), tr("shortcuts"));
@@ -1379,6 +1392,9 @@ pub fn open(
             spin.update();
         }
         let result = config.update(|candidate| {
+            if let Some(edge) = edges.get(edge.selected() as usize) {
+                candidate.keys.set_string("panel", "edge", edge.key());
+            }
             if config.options.height.is_none() {
                 candidate
                     .keys

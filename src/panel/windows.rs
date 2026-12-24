@@ -105,116 +105,165 @@ enum Desktop {
     Locked,
 }
 
+const SCROLL_ARROW_SIZE: i32 = 16;
+
 pub struct TaskScroll {
-    adjustment: gtk::Adjustment,
-    step: Rc<Cell<i32>>,
+    pub widget: gtk::Box,
+    scroller: gtk::ScrolledWindow,
+    tasks: gtk::Box,
+    backward: gtk::Button,
+    forward: gtk::Button,
+    step: Cell<i32>,
     pending: Rc<Cell<Option<glib::WeakRef<gtk::Button>>>>,
     drag: Rc<TaskDrag>,
 }
 
 impl TaskScroll {
-    pub fn new(
-        scroller: &gtk::ScrolledWindow,
-        tasks: &gtk::Box,
-        width: i32,
-    ) -> (Self, gtk::Box) {
-        let adjustment = scroller.hadjustment();
-        let pending = Rc::new(Cell::new(None));
-        let step = Rc::new(Cell::new(width));
-        let move_by = {
-            let pending = pending.clone();
-            let adjustment = adjustment.clone();
-            let step = step.clone();
-            move |delta: f64| {
-                if delta != 0.0 {
-                    pending.take();
-                    adjustment.set_value(adjustment.value() + delta * f64::from(step.get()));
-                }
-            }
+    pub fn new(scroller: &gtk::ScrolledWindow, tasks: &gtk::Box) -> Rc<Self> {
+        let arrow = || {
+            let button = super::popup_button(None);
+            button.add_css_class("task-scroll-arrow");
+            button.set_visible(false);
+            let icon = gtk::Image::new();
+            icon.set_pixel_size(12);
+            button.set_child(Some(&icon));
+            button
         };
-        let scroll_by = move_by.clone();
+        let state = Rc::new(Self {
+            widget: gtk::Box::new(gtk::Orientation::Horizontal, 0),
+            scroller: scroller.clone(),
+            tasks: tasks.clone(),
+            backward: arrow(),
+            forward: arrow(),
+            step: Cell::new(0),
+            pending: Rc::new(Cell::new(None)),
+            drag: TaskDrag::attach(tasks, Some(scroller), |_, _| true),
+        });
+        state.widget.append(&state.backward);
+        state.widget.append(scroller);
+        state.widget.append(&state.forward);
+        for (button, delta) in [(&state.backward, -1.0), (&state.forward, 1.0)] {
+            let weak = Rc::downgrade(&state);
+            button.connect_clicked(move |_| {
+                if let Some(state) = weak.upgrade() {
+                    state.move_by(delta);
+                }
+            });
+        }
         let scroll = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::BOTH_AXES);
+        let weak = Rc::downgrade(&state);
         scroll.connect_scroll(move |_, dx, dy| {
-            let delta = if dy.abs() > dx.abs() { dy } else { dx };
-            scroll_by(delta);
+            if let Some(state) = weak.upgrade() {
+                state.move_by(if dy.abs() > dx.abs() { dy } else { dx });
+            }
             glib::Propagation::Stop
         });
         scroller.add_controller(scroll);
-        const ARROW_WIDTH: i32 = 16;
-        let group = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        let rtl = group.direction() == gtk::TextDirection::Rtl;
-        let arrow = |icon, caption, delta| {
-            let button = super::popup_button(None);
-            button.add_css_class("task-scroll-arrow");
-            button.set_width_request(ARROW_WIDTH);
+        for (adjustment, orientation) in [
+            (scroller.hadjustment(), gtk::Orientation::Horizontal),
+            (scroller.vadjustment(), gtk::Orientation::Vertical),
+        ] {
+            let weak = Rc::downgrade(&state);
+            adjustment.connect_changed(move |_| {
+                if let Some(state) = weak.upgrade()
+                    && state.tasks.orientation() == orientation
+                {
+                    state.refresh(true);
+                }
+            });
+            let weak = Rc::downgrade(&state);
+            adjustment.connect_value_changed(move |_| {
+                if let Some(state) = weak.upgrade()
+                    && state.tasks.orientation() == orientation
+                {
+                    state.refresh(false);
+                }
+            });
+        }
+        state
+    }
+
+    pub fn configure(&self, orientation: gtk::Orientation, step: i32) {
+        let first = self.step.replace(step) == 0;
+        if !first && self.tasks.orientation() == orientation {
+            return;
+        }
+        self.pending.take();
+        self.backward.set_visible(false);
+        self.forward.set_visible(false);
+        self.tasks.set_orientation(orientation);
+        self.widget.set_orientation(orientation);
+        let vertical = orientation == gtk::Orientation::Vertical;
+        let external = gtk::PolicyType::External;
+        let never = gtk::PolicyType::Never;
+        let (horizontal, vertical_policy) = if vertical {
+            (never, external)
+        } else {
+            (external, never)
+        };
+        self.scroller.set_policy(horizontal, vertical_policy);
+        self.scroller.set_propagate_natural_width(!vertical);
+        self.scroller.set_propagate_natural_height(vertical);
+        let rtl = self.widget.direction() == gtk::TextDirection::Rtl;
+        let buttons = if vertical {
+            [
+                ("pan-up-symbolic", "task-scroll-up"),
+                ("pan-down-symbolic", "task-scroll-down"),
+            ]
+        } else if rtl {
+            [
+                ("pan-start-symbolic", "task-scroll-right"),
+                ("pan-end-symbolic", "task-scroll-left"),
+            ]
+        } else {
+            [
+                ("pan-start-symbolic", "task-scroll-left"),
+                ("pan-end-symbolic", "task-scroll-right"),
+            ]
+        };
+        for (button, (icon, caption)) in [&self.backward, &self.forward].into_iter().zip(buttons) {
+            let caption = tr(caption);
             button.set_tooltip_text(Some(caption));
             button.update_property(&[gtk::accessible::Property::Label(caption)]);
-            let image = gtk::Image::from_icon_name(icon);
-            image.set_pixel_size(12);
-            button.set_child(Some(&image));
-            button.set_visible(false);
-            let move_by = move_by.clone();
-            button.connect_clicked(move |_| move_by(delta));
-            button
-        };
-        let backward = arrow(
-            "pan-start-symbolic",
-            tr(if rtl { "task-scroll-right" } else { "task-scroll-left" }),
-            -1.0,
-        );
-        let forward = arrow(
-            "pan-end-symbolic",
-            tr(if rtl { "task-scroll-left" } else { "task-scroll-right" }),
-            1.0,
-        );
-        group.append(&backward);
-        group.append(scroller);
-        group.append(&forward);
+            button.child().and_downcast::<gtk::Image>().expect("scroll arrow icon")
+                .set_icon_name(Some(icon));
+            let (width, height) = if vertical { (-1, SCROLL_ARROW_SIZE) } else { (SCROLL_ARROW_SIZE, -1) };
+            button.set_size_request(width, height);
+        }
+    }
 
-        let backward = backward.downgrade();
-        let forward = forward.downgrade();
-        let update_buttons = {
-            let backward = backward.clone();
-            let forward = forward.clone();
-            move |adjustment: &gtk::Adjustment| {
-                let end = adjustment.upper() - adjustment.page_size();
-                if let Some(backward) = backward.upgrade() {
-                    backward.set_sensitive(adjustment.value() > adjustment.lower() + 0.5);
-                }
-                if let Some(forward) = forward.upgrade() {
-                    forward.set_sensitive(adjustment.value() < end - 0.5);
-                }
-            }
-        };
-        let update_direction = update_buttons.clone();
-        adjustment.connect_changed(move |adjustment| {
-            let (Some(backward), Some(forward)) = (backward.upgrade(), forward.upgrade()) else {
-                return;
-            };
-            let overflow = adjustment.upper() - adjustment.lower() - adjustment.page_size();
+    fn adjustment(&self) -> gtk::Adjustment {
+        if self.tasks.orientation() == gtk::Orientation::Vertical {
+            self.scroller.vadjustment()
+        } else {
+            self.scroller.hadjustment()
+        }
+    }
+
+    fn move_by(&self, delta: f64) {
+        if delta != 0.0 {
+            self.pending.take();
+            let adjustment = self.adjustment();
+            adjustment.set_value(adjustment.value() + delta * f64::from(self.step.get()));
+        }
+    }
+
+    fn refresh(&self, update_visibility: bool) {
+        let adjustment = self.adjustment();
+        let end = adjustment.upper() - adjustment.page_size();
+        if update_visibility {
             // Compare with the space available without the arrows to avoid layout oscillation.
-            let reserved = if backward.is_visible() {
-                f64::from(2 * ARROW_WIDTH)
+            let reserved = if self.backward.is_visible() {
+                f64::from(2 * SCROLL_ARROW_SIZE)
             } else {
                 0.0
             };
-            let show = overflow > reserved + 0.5;
-            backward.set_visible(show);
-            forward.set_visible(show);
-            update_direction(adjustment);
-        });
-        adjustment.connect_value_changed(update_buttons);
-
-        let drag = TaskDrag::attach(tasks, Some(&adjustment), |_, _| true);
-        (
-            Self {
-                adjustment,
-                step,
-                pending,
-                drag,
-            },
-            group,
-        )
+            let show = end - adjustment.lower() > reserved + 0.5;
+            self.backward.set_visible(show);
+            self.forward.set_visible(show);
+        }
+        self.backward.set_sensitive(adjustment.value() > adjustment.lower() + 0.5);
+        self.forward.set_sensitive(adjustment.value() < end - 0.5);
     }
 
     fn reveal(&self, tasks: &gtk::Box, button: &gtk::Button) {
@@ -222,7 +271,8 @@ impl TaskScroll {
             return;
         }
         let pending = self.pending.clone();
-        let adjustment = self.adjustment.clone();
+        let adjustment = self.adjustment();
+        let orientation = tasks.orientation();
         tasks.add_tick_callback(move |tasks, _| {
             // The tick is before layout. Read bounds after newly appended buttons are allocated.
             let tasks = tasks.downgrade();
@@ -235,15 +285,22 @@ impl TaskScroll {
                 ) else {
                     return;
                 };
-                if button.parent().as_ref() == Some(tasks.upcast_ref())
+                if tasks.orientation() == orientation
+                    && button.parent().as_ref() == Some(tasks.upcast_ref())
                     && button.has_css_class("active")
                     && !button.has_css_class("minimized")
                     && let Some(bounds) = button.compute_bounds(&tasks)
-                    && bounds.width() > 0.0
                     && adjustment.page_size() > 0.0
                 {
-                    let start = f64::from(bounds.x()) + adjustment.lower();
-                    adjustment.clamp_page(start, start + f64::from(bounds.width()));
+                    let (start, length) = if orientation == gtk::Orientation::Vertical {
+                        (bounds.y(), bounds.height())
+                    } else {
+                        (bounds.x(), bounds.width())
+                    };
+                    if length > 0.0 {
+                        let start = f64::from(start) + adjustment.lower();
+                        adjustment.clamp_page(start, start + f64::from(length));
+                    }
                 }
             });
             glib::ControlFlow::Break
@@ -263,7 +320,7 @@ pub struct Windows {
     launchers: Rc<apps::Launchers>,
     tasks: Vec<Task>,
     task_box: gtk::Box,
-    task_scroll: TaskScroll,
+    task_scroll: Rc<TaskScroll>,
     width: i32,
     height: i32,
     icon_size: i32,
@@ -274,7 +331,7 @@ pub struct Windows {
 impl Windows {
     pub fn connect(
         tasks: &gtk::Box,
-        task_scroll: TaskScroll,
+        task_scroll: Rc<TaskScroll>,
         keyboard_label: &gtk::Button,
         width: i32,
         height: i32,
@@ -415,10 +472,14 @@ impl Windows {
         self.width = width;
         self.height = height;
         self.icon_size = icon_size;
-        self.task_scroll.step.set(width);
-        let cell_width = height.min(width - 16);
+        let vertical = self.task_box.orientation() == gtk::Orientation::Vertical;
+        let cell_width = if vertical { height } else { height.min(width - 16) };
         for widget in self.tasks.iter().filter_map(|task| task.widget.as_ref()) {
-            widget.button.set_size_request(width, -1);
+            widget.button.set_size_request(
+                if vertical { height } else { width },
+                if vertical { height } else { -1 },
+            );
+            widget.name.set_visible(!vertical);
             widget.icon_cell.set_size_request(cell_width, -1);
             widget.image.set_pixel_size(super::panel_icon_size(
                 height,
@@ -434,11 +495,15 @@ impl Windows {
         self.task_scroll.drag.bind(&button, move || {
             pending.take();
         });
-        button.set_size_request(self.width, -1);
+        let vertical = self.task_box.orientation() == gtk::Orientation::Vertical;
+        button.set_size_request(
+            if vertical { self.height } else { self.width },
+            if vertical { self.height } else { -1 },
+        );
         button.set_hexpand(false);
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         let icon_cell = gtk::CenterBox::new();
-        let cell_width = self.height.min(self.width - 16);
+        let cell_width = if vertical { self.height } else { self.height.min(self.width - 16) };
         icon_cell.set_size_request(cell_width, -1);
         let image = super::panel_icon(self.height, self.icon_size.min(cell_width - 6));
         icon_cell.set_center_widget(Some(&image));
@@ -447,6 +512,7 @@ impl Windows {
         name.set_max_width_chars(1);
         name.set_hexpand(true);
         name.set_xalign(0.0);
+        name.set_visible(!vertical);
         row.append(&icon_cell);
         row.append(&name);
         button.set_child(Some(&row));

@@ -612,3 +612,12 @@ idle-suspend-status = السكون عند الخمول
 idle-timer-on = مفعّل
 idle-timer-off = معطّل
 idle-timer-minutes = { $a1 } دقيقة
+
+panel-edge = حافة الشاشة
+panel-edge-bottom = الأسفل
+panel-edge-top = الأعلى
+panel-edge-left = اليسار
+panel-edge-right = اليمين
+panel-thickness-px = سُمك اللوحة بالبكسل
+task-scroll-up = تمرير شريط المهام لأعلى
+task-scroll-down = تمرير شريط المهام لأسفل

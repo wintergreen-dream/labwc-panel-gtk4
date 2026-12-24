@@ -608,3 +608,12 @@ idle-suspend-status = Suspend on idle
 idle-timer-on = On
 idle-timer-off = Off
 idle-timer-minutes = { $a1 } min
+
+panel-edge = Screen edge
+panel-edge-bottom = Bottom
+panel-edge-top = Top
+panel-edge-left = Left
+panel-edge-right = Right
+panel-thickness-px = Panel thickness, px
+task-scroll-up = Scroll taskbar up
+task-scroll-down = Scroll taskbar down

@@ -605,3 +605,12 @@ idle-suspend-status = 空闲时挂起
 idle-timer-on = 开启
 idle-timer-off = 关闭
 idle-timer-minutes = { $a1 } 分钟
+
+panel-edge = 屏幕边缘
+panel-edge-bottom = 底部
+panel-edge-top = 顶部
+panel-edge-left = 左侧
+panel-edge-right = 右侧
+panel-thickness-px = 面板厚度（像素）
+task-scroll-up = 向上滚动任务栏
+task-scroll-down = 向下滚动任务栏

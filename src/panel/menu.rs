@@ -177,7 +177,7 @@ pub fn button(
     } else {
         label.trim()
     };
-    let mode = config.menu_button_mode();
+    let mode = if win.has_css_class("panel-vertical") { 1 } else { config.menu_button_mode() };
     let button = super::popup_button((mode == 0).then_some(label));
     button.add_css_class("applications-button");
     button.set_tooltip_text(Some(label));

@@ -289,6 +289,41 @@ impl Options {
     }
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub enum PanelEdge {
+    #[default]
+    Bottom,
+    Top,
+    Left,
+    Right,
+}
+
+impl PanelEdge {
+    pub const ALL: [Self; 4] = [Self::Bottom, Self::Top, Self::Left, Self::Right];
+
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::Bottom => "bottom",
+            Self::Top => "top",
+            Self::Left => "left",
+            Self::Right => "right",
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Bottom => "panel-edge-bottom",
+            Self::Top => "panel-edge-top",
+            Self::Left => "panel-edge-left",
+            Self::Right => "panel-edge-right",
+        }
+    }
+
+    pub const fn vertical(self) -> bool {
+        matches!(self, Self::Left | Self::Right)
+    }
+}
+
 pub struct Config {
     pub options: Options,
     pub keys: KeyFile,
@@ -436,6 +471,14 @@ impl Config {
     pub fn height(&self) -> i32 {
         self.options.height.unwrap_or_else(|| self.size("height"))
     }
+    pub fn panel_edge(&self) -> PanelEdge {
+        let edge = self.get("panel", "edge", "bottom");
+        PanelEdge::ALL
+            .into_iter()
+            .find(|candidate| candidate.key() == edge.as_str())
+            .unwrap_or_default()
+    }
+
     pub fn task_width(&self) -> i32 {
         self.options
             .task_width
@@ -832,11 +875,26 @@ mod tests {
         let dir = TestDirectory::new();
         let config = dir.config();
         assert_eq!(config.height(), 44);
+        assert!(config.panel_edge() == PanelEdge::Bottom);
         assert_eq!(config.menu_number(MENU_WIDTH), 710);
         assert_eq!(config.get("interface", "language", ""), "en");
         assert_eq!(config.get("desktop", "wallpaper-image", ""), "");
         assert_eq!(config.get("displays", "mirror-target", ""), "");
         assert!(!config.options.path.exists());
+    }
+
+    #[test]
+    fn panel_edge_round_trips_and_unknown_values_default_to_bottom() {
+        let dir = TestDirectory::new();
+        let config = dir.config();
+        for edge in PanelEdge::ALL {
+            config
+                .update(|candidate| candidate.keys.set_string("panel", "edge", edge.key()))
+                .unwrap();
+            assert!(dir.config().panel_edge() == edge);
+        }
+        config.keys.set_string("panel", "edge", "unknown");
+        assert!(config.panel_edge() == PanelEdge::Bottom);
     }
 
     #[test]

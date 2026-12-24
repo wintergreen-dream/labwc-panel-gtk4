@@ -608,3 +608,12 @@ idle-suspend-status = Mise en veille en cas d’inactivité
 idle-timer-on = Activé
 idle-timer-off = Désactivé
 idle-timer-minutes = { $a1 } min
+
+panel-edge = Bord de l’écran
+panel-edge-bottom = Bas
+panel-edge-top = Haut
+panel-edge-left = Gauche
+panel-edge-right = Droite
+panel-thickness-px = Épaisseur du panneau, px
+task-scroll-up = Faire défiler la barre des tâches vers le haut
+task-scroll-down = Faire défiler la barre des tâches vers le bas

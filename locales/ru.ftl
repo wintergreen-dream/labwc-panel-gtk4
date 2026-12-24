@@ -609,3 +609,12 @@ idle-suspend-status = Сон при простое
 idle-timer-on = Включено
 idle-timer-off = Выключено
 idle-timer-minutes = { $a1 } мин
+
+panel-edge = Край экрана
+panel-edge-bottom = Нижний
+panel-edge-top = Верхний
+panel-edge-left = Левый
+panel-edge-right = Правый
+panel-thickness-px = Толщина панели, пикс.
+task-scroll-up = Прокрутить панель задач вверх
+task-scroll-down = Прокрутить панель задач вниз

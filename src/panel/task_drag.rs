@@ -13,32 +13,32 @@ struct Slot {
 
 pub struct TaskDrag {
     tasks: glib::WeakRef<gtk::Box>,
-    adjustment: Option<gtk::Adjustment>,
+    scroller: Option<glib::WeakRef<gtk::ScrolledWindow>>,
     source: glib::WeakRef<gtk::Button>,
     marker: RefCell<Option<(gtk::Widget, &'static str)>>,
-    pointer_x: Cell<Option<f64>>,
+    pointer: Cell<Option<f64>>,
     scrolling: Cell<bool>,
 }
 
 impl TaskDrag {
     pub fn attach(
         tasks: &gtk::Box,
-        adjustment: Option<&gtk::Adjustment>,
+        scroller: Option<&gtk::ScrolledWindow>,
         before_move: impl Fn(usize, usize) -> bool + 'static,
     ) -> Rc<Self> {
         let state = Rc::new(Self {
             tasks: tasks.downgrade(),
-            adjustment: adjustment.cloned(),
+            scroller: scroller.map(|scroller| scroller.downgrade()),
             source: glib::WeakRef::new(),
             marker: RefCell::new(None),
-            pointer_x: Cell::new(None),
+            pointer: Cell::new(None),
             scrolling: Cell::new(false),
         });
         let target = gtk::DropTarget::new(gtk::Button::static_type(), gdk::DragAction::MOVE);
         let weak = Rc::downgrade(&state);
-        let motion = move |_: &gtk::DropTarget, x: f64, _: f64| {
+        let motion = move |_: &gtk::DropTarget, x: f64, y: f64| {
             weak.upgrade()
-                .filter(|state| state.motion(x))
+                .filter(|state| state.motion(x, y))
                 .map_or(gdk::DragAction::empty(), |_| gdk::DragAction::MOVE)
         };
         target.connect_enter(motion.clone());
@@ -50,7 +50,7 @@ impl TaskDrag {
             }
         });
         let weak = Rc::downgrade(&state);
-        target.connect_drop(move |_, value, x, _| {
+        target.connect_drop(move |_, value, x, y| {
             let Some(state) = weak.upgrade() else {
                 return false;
             };
@@ -65,7 +65,7 @@ impl TaskDrag {
             if dropped != source || source.parent().as_ref() != Some(tasks.upcast_ref()) {
                 return false;
             }
-            if let Some(slot) = Self::slot(&tasks, &source, x) {
+            if let Some(slot) = Self::slot(&tasks, &source, Self::coordinate(&tasks, x, y)) {
                 let index = |widget: &gtk::Widget| {
                     std::iter::successors(widget.prev_sibling(), gtk::Widget::prev_sibling).count()
                 };
@@ -126,18 +126,25 @@ impl TaskDrag {
         self.source.upgrade().is_some()
     }
 
-    fn motion(self: &Rc<Self>, x: f64) -> bool {
+    fn motion(self: &Rc<Self>, x: f64, y: f64) -> bool {
         let (Some(tasks), Some(source)) = (self.tasks.upgrade(), self.source.upgrade()) else {
             return false;
         };
         if source.parent().as_ref() != Some(tasks.upcast_ref()) {
             return false;
         }
-        self.mark(Self::slot(&tasks, &source, x));
-        let Some(adjustment) = &self.adjustment else {
+        let position = Self::coordinate(&tasks, x, y);
+        self.mark(Self::slot(&tasks, &source, position));
+        let Some(scroller) = self.scroller.as_ref().and_then(|scroller| scroller.upgrade()) else {
             return true;
         };
-        self.pointer_x.set(Some(x - adjustment.value()));
+        let orientation = tasks.orientation();
+        let adjustment = if orientation == gtk::Orientation::Vertical {
+            scroller.vadjustment()
+        } else {
+            scroller.hadjustment()
+        };
+        self.pointer.set(Some(position - adjustment.value()));
         if adjustment.upper() - adjustment.lower() > adjustment.page_size()
             && !self.scrolling.replace(true)
         {
@@ -147,12 +154,12 @@ impl TaskDrag {
                 let Some(state) = weak.upgrade() else {
                     return glib::ControlFlow::Break;
                 };
-                let (Some(x), Some(source)) = (state.pointer_x.get(), state.source.upgrade())
+                let (Some(x), Some(source)) = (state.pointer.get(), state.source.upgrade())
                 else {
                     state.scrolling.set(false);
                     return glib::ControlFlow::Break;
                 };
-                if source.parent().as_ref() != Some(tasks.upcast_ref()) {
+                if tasks.orientation() != orientation || source.parent().as_ref() != Some(tasks.upcast_ref()) {
                     state.clear_target();
                     state.scrolling.set(false);
                     return glib::ControlFlow::Break;
@@ -178,8 +185,13 @@ impl TaskDrag {
         true
     }
 
-    fn slot(tasks: &gtk::Box, source: &gtk::Button, x: f64) -> Option<Slot> {
-        let rtl = tasks.direction() == gtk::TextDirection::Rtl;
+    fn coordinate(tasks: &gtk::Box, x: f64, y: f64) -> f64 {
+        if tasks.orientation() == gtk::Orientation::Vertical { y } else { x }
+    }
+
+    fn slot(tasks: &gtk::Box, source: &gtk::Button, position: f64) -> Option<Slot> {
+        let vertical = tasks.orientation() == gtk::Orientation::Vertical;
+        let rtl = !vertical && tasks.direction() == gtk::TextDirection::Rtl;
         let mut previous = None;
         let mut next = None;
         let mut sibling = tasks.first_child();
@@ -189,8 +201,13 @@ impl TaskDrag {
                 continue;
             }
             let bounds = widget.compute_bounds(tasks)?;
-            let midpoint = f64::from(bounds.x() + bounds.width() / 2.0);
-            if if rtl { x > midpoint } else { x < midpoint } {
+            let midpoint = if vertical {
+                bounds.y() + bounds.height() / 2.0
+            } else {
+                bounds.x() + bounds.width() / 2.0
+            };
+            let midpoint = f64::from(midpoint);
+            if if rtl { position > midpoint } else { position < midpoint } {
                 next = Some(widget);
                 break;
             }
@@ -206,7 +223,12 @@ impl TaskDrag {
         Some(Slot {
             previous,
             marker,
-            class: if left { "insert-left" } else { "insert-right" },
+            class: match (vertical, left) {
+                (true, true) => "insert-top",
+                (true, false) => "insert-bottom",
+                (false, true) => "insert-left",
+                (false, false) => "insert-right",
+            },
         })
     }
 
@@ -226,7 +248,7 @@ impl TaskDrag {
     }
 
     fn clear_target(&self) {
-        self.pointer_x.set(None);
+        self.pointer.set(None);
         self.mark(None);
     }
 }
