@@ -1,5 +1,16 @@
 # labwc Panel
 
+<table>
+  <tr>
+    <td width="50%"><a href="docs/screenshots/desktop.png"><img src="docs/screenshots/desktop.png" alt="Desktop with the panel and an open window" width="420"></a></td>
+    <td width="50%"><a href="docs/screenshots/items.png"><img src="docs/screenshots/items.png" alt="Panel Settings — Items" width="420"></a></td>
+  </tr>
+  <tr>
+    <td width="50%"><a href="docs/screenshots/appearance.png"><img src="docs/screenshots/appearance.png" alt="Panel Settings — Appearance" width="420"></a></td>
+    <td width="50%"><a href="docs/screenshots/themes.png"><img src="docs/screenshots/themes.png" alt="Panel Settings — Themes" width="420"></a></td>
+  </tr>
+</table>
+
 A Wayland panel for [labwc](https://labwc.github.io/), written in Rust with GTK 4 and gtk4-layer-shell. It provides an application menu, pinned launchers, one task button per window, and built-in indicators for networking, audio, brightness, power, and system load. Window information comes from the compositor's wlr foreign-toplevel management protocol.
 
 ## Install a prebuilt package
