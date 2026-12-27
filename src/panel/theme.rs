@@ -1,4 +1,4 @@
-use super::{config::Config, theme_studio};
+use super::{config::Config, themes};
 use crate::panel::i18n::{message as tr_format, text as tr};
 use gtk::{gdk, gio, glib, prelude::*};
 use std::{
@@ -7,7 +7,7 @@ use std::{
     rc::Rc,
 };
 
-// Panel roles must remain above the GTK palette providers installed by Theme Studio.
+// Panel roles must remain above the GTK palette providers installed by theme settings.
 pub(super) const PANEL_ROLE_PRIORITY: u32 = gtk::STYLE_PROVIDER_PRIORITY_USER + 4;
 
 const GTK_GROUP: &str = "Settings";
@@ -70,33 +70,21 @@ pub fn install_accents(window: &gtk::Window) {
             return;
         }
         // The neutral states follow the GTK surfaces and foreground of the current theme.
-        let colors = if is_dark {
-            r#"
-            @define-color panel_hover shade(@theme_bg_color, 0.56);
-            @define-color panel_active shade(@theme_bg_color, 0.42);
-            @define-color panel_pressed shade(@theme_bg_color, 0.31);
-            @define-color panel_focus mix(@theme_bg_color, @theme_fg_color, 0.52);
-            @define-color panel_selected_text mix(@theme_bg_color, @theme_fg_color, 0.30);
-            "#
+        let css = if is_dark {
+            concat!(include_str!("../../styles/panel-dark.css"), include_str!("../../styles/accents.css"))
         } else {
-            r#"
-            @define-color panel_hover mix(@theme_bg_color, @theme_fg_color, 0.10);
-            @define-color panel_active mix(@theme_bg_color, @theme_fg_color, 0.18);
-            @define-color panel_pressed mix(@theme_bg_color, @theme_fg_color, 0.25);
-            @define-color panel_focus mix(@theme_bg_color, @theme_fg_color, 0.56);
-            @define-color panel_selected_text mix(@theme_bg_color, @theme_fg_color, 0.25);
-            "#
+            concat!(include_str!("../../styles/panel-light.css"), include_str!("../../styles/accents.css"))
         };
-        provider.load_from_data(&[colors, include_str!("accents.css")].concat());
+        provider.load_from_data(css);
     };
     update(window);
     window.connect_notify_local(Some("css-classes"), move |window, _| update(window));
 }
 
 pub fn restore(config: &Config, window: &gtk::Window) {
-    theme_studio::refresh_menu_colors(config);
+    themes::refresh_menu_colors(config);
     let gtk = gtk::Settings::default().expect("GTK has been initialized");
-    if let Some(profile) = theme_studio::Profile::from_config(config) {
+    if let Some(profile) = themes::Profile::from_config(config) {
         profile.load_panel();
     } else if let Some(dark) = saved_mode(config) {
         for issue in apply(&gtk, window, dark) {
@@ -112,7 +100,7 @@ pub fn restore(config: &Config, window: &gtk::Window) {
 }
 
 pub fn read_settings_theme(config: &Config) {
-    if let Some(profile) = theme_studio::Profile::from_config(config) {
+    if let Some(profile) = themes::Profile::from_config(config) {
         profile.load_panel();
     } else if let Some(settings) = gtk::Settings::default() {
         settings.set_gtk_application_prefer_dark_theme(saved_mode(config).unwrap_or(true));
@@ -120,14 +108,14 @@ pub fn read_settings_theme(config: &Config) {
 }
 
 pub fn external_settings(config: &Config) {
-    theme_studio::refresh_font();
-    theme_studio::refresh_menu_colors(config);
-    if let Some(profile) = theme_studio::Profile::from_config(config) {
+    themes::refresh_font();
+    themes::refresh_menu_colors(config);
+    if let Some(profile) = themes::Profile::from_config(config) {
         profile.load_panel_with_reload(true);
     } else {
         read_settings_theme(config);
     }
-    theme_studio::reload_interface();
+    themes::reload_interface();
 }
 
 pub fn button(height: i32, config: Rc<Config>, changed: impl Fn(bool) + 'static) -> gtk::Button {
@@ -141,7 +129,7 @@ pub fn button(height: i32, config: Rc<Config>, changed: impl Fn(bool) + 'static)
     update_button(&button, &image, saved_mode(&config).unwrap_or(true), &[]);
     button.connect_clicked(move |button| {
         let next = !saved_mode(&config).unwrap_or(true);
-        if let Some(mut profile) = theme_studio::Profile::from_config(&config) {
+        if let Some(mut profile) = themes::Profile::from_config(&config) {
             profile.dark = next;
             match profile.apply(&config) {
                 Ok(message) => {

@@ -1,0 +1,12 @@
+/* role: window-background */
+:root { --window-bg-color: $color; }
+/* role: window-text */
+:root { --window-fg-color: $color; }
+/* role: view-background */
+:root { --view-bg-color: $color; }
+/* role: view-text */
+:root { --view-fg-color: $color; }
+/* role: background */
+:root { --popover-bg-color: $color; }
+/* role: foreground */
+:root { --popover-fg-color: $color; }

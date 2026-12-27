@@ -1,0 +1,5 @@
+@define-color panel_hover shade(@theme_bg_color, 0.56);
+@define-color panel_active shade(@theme_bg_color, 0.42);
+@define-color panel_pressed shade(@theme_bg_color, 0.31);
+@define-color panel_focus mix(@theme_bg_color, @theme_fg_color, 0.52);
+@define-color panel_selected_text mix(@theme_bg_color, @theme_fg_color, 0.30);

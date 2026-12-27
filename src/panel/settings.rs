@@ -1129,6 +1129,40 @@ fn scroll_page(content: &impl IsA<gtk::Widget>) -> gtk::ScrolledWindow {
         .build()
 }
 
+fn about_page(stack: &gtk::Stack) {
+    let about = gtk::Box::new(gtk::Orientation::Vertical, 12);
+    let name = gtk::Label::new(Some(tr("labwc-panel")));
+    name.add_css_class("title-2");
+    name.set_xalign(0.0);
+    about.append(&name);
+
+    let details = form_grid();
+    let version = gtk::Label::new(Some(env!("CARGO_PKG_VERSION")));
+    version.set_selectable(true);
+    let developer = gtk::Label::new(Some("@wintergreen-dream"));
+    developer.set_selectable(true);
+    let github = gtk::LinkButton::builder()
+        .uri("https://github.com/wintergreen-dream/labwc-panel-gtk4")
+        .label("wintergreen-dream/labwc-panel-gtk4")
+        .build();
+    for (index, (caption, value)) in [
+        (tr("about-version"), version.upcast::<gtk::Widget>()),
+        (tr("about-developer"), developer.upcast()),
+        ("GitHub", github.upcast()),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let label = gtk::Label::new(Some(caption));
+        label.set_xalign(0.0);
+        details.attach(&label, 0, index as i32, 1, 1);
+        value.set_halign(gtk::Align::Start);
+        details.attach(&value, 1, index as i32, 1, 1);
+    }
+    about.append(&details);
+    stack.add_titled(&scroll_page(&about), Some("about"), tr("about-panel"));
+}
+
 pub fn open(
     config: Rc<Config>,
     backup: Option<PathBuf>,
@@ -1141,7 +1175,7 @@ pub fn open(
         .default_height(535)
         .build();
     window.set_widget_name("labwc-panel-settings");
-    super::theme_studio::refresh_panel_accent(&config);
+    super::themes::refresh_panel_accent(&config);
     let root = gtk::Box::new(gtk::Orientation::Vertical, 8);
     root.set_margin_start(12);
     root.set_margin_end(12);
@@ -1368,9 +1402,10 @@ pub fn open(
     let apply = Rc::new(apply);
     let on_display_save = apply.clone();
     super::displays::add_page(&stack, &window, config.clone(), move || on_display_save());
-    let theme_pages = super::theme_studio::add_page(&stack, config.clone());
+    let theme_pages = super::themes::add_page(&stack, config.clone());
     let theme_tabs = theme_pages.tabs.clone();
     backup_page(&stack, &window, config.clone(), backup.as_deref(), restored);
+    about_page(&stack);
     let save = gtk::Button::with_label(tr("apply"));
     let message = status.clone();
     let undo_button = undo.button.clone();
@@ -1471,7 +1506,10 @@ pub fn open(
     footer.append(&status);
     footer.append(&undo_button);
     footer.append(&save);
+    let divider = gtk::Separator::new(gtk::Orientation::Horizontal);
     let update_footer = {
+        let footer = footer.downgrade();
+        let divider = divider.downgrade();
         let stack = stack.downgrade();
         let tabs = theme_tabs.downgrade();
         let save = save.downgrade();
@@ -1489,8 +1527,14 @@ pub fn open(
             ) else {
                 return;
             };
-            let themes = stack.visible_child_name().as_deref() == Some("themes");
-            let displays = stack.visible_child_name().as_deref() == Some("displays");
+            let page = stack.visible_child_name();
+            let about = page.as_deref() == Some("about");
+            if let (Some(footer), Some(divider)) = (footer.upgrade(), divider.upgrade()) {
+                footer.set_visible(!about);
+                divider.set_visible(!about);
+            }
+            let themes = page.as_deref() == Some("themes");
+            let displays = page.as_deref() == Some("displays");
             save.set_visible(!displays);
             let label = if themes {
                 match tabs.visible_child_name().as_deref() {
@@ -1510,7 +1554,7 @@ pub fn open(
     let on_page = update_footer.clone();
     stack.connect_visible_child_name_notify(move |_| on_page());
     theme_tabs.connect_visible_child_name_notify(move |_| update_footer());
-    root.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+    root.append(&divider);
     root.append(&footer);
     if backup.is_some() {
         stack.set_visible_child_name("backups");

@@ -1,0 +1,53 @@
+#labwc-panel { border-width: 0; padding: 0; }
+#labwc-panel button.panel-button {
+    box-shadow: none; border: 0; border-radius: 0; margin: 0;
+    padding: 0 6px; min-height: 0; min-width: 0;
+}
+popover.labwc-panel-popover > contents,
+popover.applications-context > contents,
+tooltip.background {
+    margin-left: 6px;
+    margin-right: 6px;
+}
+popover.labwc-panel-tooltip contents { padding: 5px 9px; }
+popover.applications-menu button.system-action { padding: 4px; min-width: 0; }
+popover.labwc-panel-popover .labwc-popup-heading,
+popover.labwc-panel-popover calendar > header label { font-weight: 700; }
+#labwc-panel *, #labwc-panel-settings *, tooltip, tooltip * { font-size: inherit; }
+popover.applications-menu row.drop-before { box-shadow: inset 0 2px currentColor; }
+popover.applications-menu row.drop-after { box-shadow: inset 0 -2px currentColor; }
+#labwc-panel-settings row.drop-before { box-shadow: inset 0 2px currentColor; }
+#labwc-panel-settings row.drop-after { box-shadow: inset 0 -2px currentColor; }
+#labwc-panel button.panel-square,
+#labwc-panel button.launcher,
+#labwc-panel button.system-module,
+#labwc-panel button.desktop { padding: 0; }
+#labwc-panel button.desktop { border-left: 1px solid alpha(currentColor, 0.35); }
+#labwc-panel.indicator-drop-target { box-shadow: inset 0 2px alpha(currentColor, 0.6); }
+#labwc-panel button.tray-toggle.indicator-drop-target,
+#labwc-panel .indicator-tray .indicator-drop-target {
+    background: alpha(currentColor, 0.19);
+}
+#labwc-panel button.tray-toggle { padding: 0; }
+#labwc-panel popover.indicator-tray button.tray-label {
+    padding: 4px 10px 4px 4px;
+    border-radius: 0;
+}
+#labwc-panel popover.indicator-tray .tray-icon button.panel-button { padding: 0; }
+#labwc-panel button.battery image.error { color: @error_color; }
+#labwc-panel button.task { padding-left: 0; }
+#labwc-panel button.task-scroll-arrow { padding: 0; }
+#labwc-panel.panel-vertical button.panel-button { padding: 0; }
+#labwc-panel.panel-vertical button.desktop {
+    border-left: 0;
+    border-top: 1px solid alpha(currentColor, 0.35);
+}
+#labwc-panel button.launcher.insert-top,
+#labwc-panel button.task.insert-top { box-shadow: inset 0 2px currentColor; }
+#labwc-panel button.launcher.insert-bottom,
+#labwc-panel button.task.insert-bottom { box-shadow: inset 0 -2px currentColor; }
+#labwc-panel button.launcher.insert-left,
+#labwc-panel button.task.insert-left { box-shadow: inset 2px 0 currentColor; }
+#labwc-panel button.launcher.insert-right,
+#labwc-panel button.task.insert-right { box-shadow: inset -2px 0 currentColor; }
+#labwc-panel scrolledwindow { border-width: 0; }

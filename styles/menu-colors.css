@@ -1,0 +1,57 @@
+/* role: background */
+#labwc-panel popover.applications-menu > contents { background-color: $color; background-image: none; }
+
+/* role: foreground */
+#labwc-panel popover.applications-menu > contents { color: $color; }
+#labwc-panel popover.applications-menu list.navigation-sidebar row:not(:selected) { color: $color; }
+#labwc-panel popover.applications-menu button.applications-action:not(:disabled) { color: $color; }
+
+/* role: border */
+#labwc-panel popover.applications-menu > contents { border-color: $color; }
+
+/* role: left */
+#labwc-panel popover.applications-menu .applications-left { background-color: $color; background-image: none; }
+
+/* role: right */
+#labwc-panel popover.applications-menu .applications-right { background-color: $color; background-image: none; }
+
+/* role: divider */
+#labwc-panel popover.applications-menu .applications-right > separator { background-color: $color; background-image: none; }
+
+/* role: hover */
+#labwc-panel popover.applications-menu list.navigation-sidebar row:hover:not(:disabled) { background-color: $color; background-image: none; }
+
+/* role: selected */
+#labwc-panel popover.applications-menu list.navigation-sidebar row:selected { background-color: $color; background-image: none; }
+
+/* role: selected-text */
+#labwc-panel popover.applications-menu list.navigation-sidebar row:selected { color: $color; }
+
+/* role: button-hover */
+#labwc-panel popover.applications-menu button.flat:hover:not(:disabled) { background-color: $color; background-image: none; }
+#labwc-panel popover.applications-context button.flat:hover:not(:disabled) { background-color: $color; background-image: none; }
+
+/* role: button-pressed */
+#labwc-panel popover.applications-menu button.applications-action:active:not(:disabled) { background-color: $color; background-image: none; }
+#labwc-panel popover.applications-context button.flat:active:not(:disabled) { background-color: $color; background-image: none; }
+
+/* role: search-background */
+#labwc-panel popover.applications-menu .applications-search { background-color: $color; background-image: none; }
+#labwc-panel popover.applications-menu .applications-search selection { color: $color; }
+
+/* role: search-text */
+#labwc-panel popover.applications-menu .applications-search { color: $color; }
+#labwc-panel popover.applications-menu .applications-search { caret-color: $color; }
+#labwc-panel popover.applications-menu .applications-search placeholder { color: $color; }
+#labwc-panel popover.applications-menu .applications-search selection { background-color: $color; background-image: none; }
+
+/* role: search-focus */
+#labwc-panel popover.applications-menu .applications-search:focus-within { border-color: $color; }
+#labwc-panel popover.applications-menu .applications-search:focus-within { outline-color: $color; }
+
+/* role: context-background */
+#labwc-panel popover.applications-context > contents { background-color: $color; background-image: none; }
+
+/* role: context-text */
+#labwc-panel popover.applications-context > contents { color: $color; }
+#labwc-panel popover.applications-context button.flat:not(:disabled) { color: $color; }

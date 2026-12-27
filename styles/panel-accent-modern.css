@@ -1,0 +1,5 @@
+:root {
+    --accent-bg-color: @studio_selected_bg;
+    --accent-fg-color: @studio_selected_fg;
+    --accent-color: @accent_color;
+}

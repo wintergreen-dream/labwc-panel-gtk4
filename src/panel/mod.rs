@@ -12,9 +12,10 @@ mod menu_drag;
 mod modules;
 mod settings;
 mod settings_process;
+mod styles;
 mod task_drag;
 mod theme;
-mod theme_studio;
+mod themes;
 mod tooltip;
 mod tray;
 mod windows;
@@ -203,6 +204,15 @@ fn keyboard_popover_toggle(win: &gtk::Window, popup: &gtk::Popover) -> impl Fn()
     }
 }
 
+fn narrow_button_size(thickness: i32, vertical: bool) -> (i32, i32) {
+    let length = ((thickness + 2) / 5).max(1);
+    if vertical {
+        (thickness, length)
+    } else {
+        (length, thickness)
+    }
+}
+
 fn panel_icon_size(height: i32, max_size: i32) -> i32 {
     (height - 6).min(max_size)
 }
@@ -241,102 +251,12 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     }
 
     let display = gdk::Display::default().ok_or(tr("no-graphical-display"))?;
-    let style = gtk::CssProvider::new();
-    style.load_from_data(
-        r#"
-        #labwc-panel { border-width: 0; padding: 0; }
-        #labwc-panel button.panel-button {
-            box-shadow: none; border: 0; border-radius: 0; margin: 0;
-            padding: 0 6px; min-height: 0; min-width: 0;
-        }
-        popover.labwc-panel-popover > contents,
-        popover.applications-context > contents,
-        tooltip.background {
-            margin-left: 6px;
-            margin-right: 6px;
-        }
-        popover.labwc-panel-tooltip contents { padding: 5px 9px; }
-        popover.applications-menu button.system-action { padding: 4px; min-width: 0; }
-        popover.labwc-panel-popover .labwc-popup-heading,
-        popover.labwc-panel-popover calendar > header label { font-weight: 700; }
-        #labwc-panel *, #labwc-panel-settings *, tooltip, tooltip * { font-size: inherit; }
-        popover.applications-menu row.drop-before { box-shadow: inset 0 2px currentColor; }
-        popover.applications-menu row.drop-after { box-shadow: inset 0 -2px currentColor; }
-        #labwc-panel-settings row.drop-before { box-shadow: inset 0 2px currentColor; }
-        #labwc-panel-settings row.drop-after { box-shadow: inset 0 -2px currentColor; }
-        #labwc-panel button.panel-square,
-        #labwc-panel button.launcher,
-        #labwc-panel button.system-module,
-        #labwc-panel button.desktop { padding: 0; }
-        #labwc-panel button.desktop { border-left: 1px solid alpha(currentColor, 0.35); }
-        #labwc-panel.indicator-drop-target { box-shadow: inset 0 2px alpha(currentColor, 0.6); }
-        #labwc-panel button.tray-toggle.indicator-drop-target,
-        #labwc-panel .indicator-tray .indicator-drop-target {
-            background: alpha(currentColor, 0.19);
-        }
-        #labwc-panel button.tray-toggle { padding: 0; }
-        #labwc-panel popover.indicator-tray button.tray-label {
-            padding: 4px 10px 4px 4px;
-            border-radius: 0;
-        }
-        #labwc-panel popover.indicator-tray .tray-icon button.panel-button { padding: 0; }
-        #labwc-panel button.battery image.error { color: @error_color; }
-        #labwc-panel button.task { padding-left: 0; }
-        #labwc-panel button.task-scroll-arrow { padding: 0; }
-        #labwc-panel.panel-vertical button.panel-button { padding: 0; }
-        #labwc-panel.panel-vertical button.desktop {
-            border-left: 0;
-            border-top: 1px solid alpha(currentColor, 0.35);
-        }
-        #labwc-panel button.launcher.insert-top,
-        #labwc-panel button.task.insert-top { box-shadow: inset 0 2px currentColor; }
-        #labwc-panel button.launcher.insert-bottom,
-        #labwc-panel button.task.insert-bottom { box-shadow: inset 0 -2px currentColor; }
-        #labwc-panel button.launcher.insert-left,
-        #labwc-panel button.task.insert-left { box-shadow: inset 2px 0 currentColor; }
-        #labwc-panel button.launcher.insert-right,
-        #labwc-panel button.task.insert-right { box-shadow: inset -2px 0 currentColor; }
-        #labwc-panel scrolledwindow { border-width: 0; }
-    "#,
-    );
-    // GTK loads gtk.css at user priority, above these application defaults.
-    gtk::style_context_add_provider_for_display(
-        &display,
-        &style,
-        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
-    );
-    theme_studio::remember_startup_css(&style);
-
-    for (css, priority) in [
-        (include_str!("popup.css"), theme::PANEL_ROLE_PRIORITY),
-        // Hover states take precedence over Theme Studio's palette preview.
-        (
-            include_str!("interaction.css"),
-            theme::PANEL_ROLE_PRIORITY + 2,
-        ),
-    ] {
-        let provider = gtk::CssProvider::new();
-        if gtk::minor_version() >= 16 {
-            provider.load_from_data(
-                &css.replace(
-                    "@theme_selected_bg_color",
-                    "var(--accent-bg-color, @theme_selected_bg_color)",
-                )
-                .replace(
-                    "@theme_selected_fg_color",
-                    "var(--accent-fg-color, @theme_selected_fg_color)",
-                ),
-            );
-        } else {
-            provider.load_from_data(css);
-        }
-        gtk::style_context_add_provider_for_display(&display, &provider, priority);
-    }
+    styles::install(&display);
 
     if config.options.settings_window {
         return settings_process::run(config);
     }
-    theme_studio::refresh_panel_accent(&config);
+    themes::refresh_panel_accent(&config);
 
     let win = gtk::Window::builder()
         .title(tr("labwc-panel"))
@@ -636,9 +556,9 @@ impl Panel {
             while let Ok(Some(line)) = output.read_line_utf8_future(glib::Priority::DEFAULT).await {
                 let Some(panel) = panel.upgrade() else { return };
                 if let Some(preview) = line.strip_prefix("preview ") {
-                    theme_studio::preview_menu_colors(preview);
+                    themes::preview_menu_colors(preview);
                 } else if line == "preview-reset" {
-                    theme_studio::refresh_menu_colors(&panel.config);
+                    themes::refresh_menu_colors(&panel.config);
                 } else if line == "applied" {
                     if let Err(error) = panel.config.reload() {
                         eprintln!(
@@ -651,14 +571,14 @@ impl Panel {
                         continue;
                     }
                     theme::external_settings(&panel.config);
-                    theme_studio::refresh_panel_accent(&panel.config);
+                    themes::refresh_panel_accent(&panel.config);
                     panel.apply_settings(true);
                 }
             }
             if let Some(panel) = panel.upgrade() {
                 let current = panel.settings.borrow().as_ref() == Some(&process);
                 if current {
-                    theme_studio::refresh_menu_colors(&panel.config);
+                    themes::refresh_menu_colors(&panel.config);
                     panel.settings.replace(None);
                 }
             }
@@ -840,18 +760,23 @@ impl Panel {
                     self.detach_item(item);
                 }
                 if let Some(button) = item.widget.downcast_ref::<gtk::Button>() {
-                    let square = vertical || match item.key.as_str() {
-                        "clock" => false,
-                        "memory" => settings.monitor.0 == 2,
-                        "menu" => self.config.menu_button_mode() == 1,
-                        _ => true,
-                    };
-                    if square {
-                        button.add_css_class("panel-square");
+                    if item.key == "desktop" {
+                        let (width, length) = narrow_button_size(height, vertical);
+                        button.set_size_request(width, length);
                     } else {
-                        button.remove_css_class("panel-square");
+                        let square = vertical || match item.key.as_str() {
+                            "clock" => false,
+                            "memory" => settings.monitor.0 == 2,
+                            "menu" => self.config.menu_button_mode() == 1,
+                            _ => true,
+                        };
+                        if square {
+                            button.add_css_class("panel-square");
+                        } else {
+                            button.remove_css_class("panel-square");
+                        }
+                        button.set_size_request(if square { height } else { -1 }, height);
                     }
-                    button.set_size_request(if square { height } else { -1 }, height);
                     match item.key.as_str() {
                         "clock" => {
                             let (icon, label) = text_indicator_parts(button);
@@ -1260,4 +1185,16 @@ fn clock(window: &gtk::Window, (format, seconds): (usize, bool)) -> gtk::Button 
         },
     );
     button
+}
+
+#[cfg(test)]
+mod tests {
+    use super::narrow_button_size;
+
+    #[test]
+    fn narrow_buttons_follow_panel_thickness_and_orientation() {
+        assert_eq!(narrow_button_size(44, false), (9, 44));
+        assert_eq!(narrow_button_size(44, true), (44, 9));
+        assert_eq!(narrow_button_size(60, false), (12, 60));
+    }
 }
