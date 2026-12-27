@@ -1,0 +1,59 @@
+/* role: window-background */
+window { background-color: $color; background-image: none; }
+
+/* role: window-text */
+window { color: $color; }
+
+/* role: view-background */
+.view, treeview.view, iconview.view, textview text, list, listview, columnview, flowbox, list.navigation-sidebar { background-color: $color; background-image: none; }
+
+/* role: view-text */
+.view, treeview.view, iconview.view, textview text, list, listview, columnview, flowbox, list.navigation-sidebar { color: $color; }
+
+/* role: button-background */
+button:not(.flat):not(.model):not(.suggested-action):not(.destructive-action):not(.panel-button):not(:disabled) { background-color: $color; background-image: none; }
+
+/* role: button-text */
+button:not(.flat):not(.model):not(.suggested-action):not(.destructive-action):not(.panel-button):not(:disabled) { color: $color; }
+
+/* role: background */
+popover > contents, menubar { background-color: $color; background-image: none; }
+
+/* role: foreground */
+popover > contents, menubar { color: $color; }
+
+/* role: border */
+popover > contents, menubar { border-color: $color; }
+
+/* role: hover */
+row:hover:not(:disabled), flowboxchild:hover { background-color: $color; background-image: none; }
+
+/* role: selected */
+row:selected, .view:selected, treeview.view:selected, flowboxchild:selected { background-color: $color; background-image: none; }
+
+/* role: selected-text */
+row:selected, .view:selected, treeview.view:selected, flowboxchild:selected { color: $color; }
+
+/* role: button-hover */
+popover.menu button.model:hover { background-color: $color; background-image: none; }
+button:not(.flat):not(.model):not(.suggested-action):not(.destructive-action):not(.panel-button):not(:disabled):hover { background-color: $color; background-image: none; }
+
+/* role: button-pressed */
+button:not(.flat):not(.model):not(.suggested-action):not(.destructive-action):not(.panel-button):not(:disabled):active { background-color: $color; background-image: none; }
+
+/* role: search-background */
+entry.search:not(.error):not(.warning), searchentry:not(.error):not(.warning) { background-color: $color; background-image: none; }
+
+/* role: search-text */
+entry.search:not(.error):not(.warning), searchentry:not(.error):not(.warning) { caret-color: $color; }
+entry.search:not(.error):not(.warning), searchentry:not(.error):not(.warning) { color: $color; }
+
+/* role: search-focus */
+entry.search:focus-within:not(.error):not(.warning), searchentry:focus-within:not(.error):not(.warning) { outline-color: $color; }
+entry.search:focus-within:not(.error):not(.warning), searchentry:focus-within:not(.error):not(.warning) { border-color: $color; }
+
+/* role: context-background */
+popover.menu > contents { background-color: $color; background-image: none; }
+
+/* role: context-text */
+popover.menu > contents { color: $color; }

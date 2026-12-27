@@ -112,7 +112,6 @@ pub struct TaskScroll {
     backward: gtk::Button,
     forward: gtk::Button,
     step: Cell<i32>,
-    arrow_size: Cell<i32>,
     pending: Rc<Cell<Option<glib::WeakRef<gtk::Button>>>>,
     drag: Rc<TaskDrag>,
 }
@@ -123,7 +122,9 @@ impl TaskScroll {
             let button = super::popup_button(None);
             button.add_css_class("task-scroll-arrow");
             button.set_visible(false);
-            let icon = super::panel_icon(24, 18);
+            let icon = gtk::Image::new();
+            icon.set_halign(gtk::Align::Center);
+            icon.set_valign(gtk::Align::Center);
             button.set_child(Some(&icon));
             button
         };
@@ -134,7 +135,6 @@ impl TaskScroll {
             backward: arrow(),
             forward: arrow(),
             step: Cell::new(0),
-            arrow_size: Cell::new(0),
             pending: Rc::new(Cell::new(None)),
             drag: TaskDrag::attach(tasks, Some(scroller), |_, _| true),
         });
@@ -184,11 +184,13 @@ impl TaskScroll {
 
     pub fn configure(&self, orientation: gtk::Orientation, step: i32, thickness: i32) {
         let first = self.step.replace(step) == 0;
-        if self.arrow_size.replace(thickness) != thickness {
+        let vertical = orientation == gtk::Orientation::Vertical;
+        let (width, height) = super::narrow_button_size(thickness, vertical);
+        if self.backward.width_request() != width || self.backward.height_request() != height {
             for button in [&self.backward, &self.forward] {
-                button.set_size_request(thickness, thickness);
+                button.set_size_request(width, height);
                 button.child().and_downcast::<gtk::Image>().expect("scroll arrow icon")
-                    .set_pixel_size(super::panel_icon_size(thickness, 18));
+                    .set_pixel_size(width.min(height).min(18));
             }
         }
         if !first && self.tasks.orientation() == orientation {
@@ -199,7 +201,6 @@ impl TaskScroll {
         self.forward.set_visible(false);
         self.tasks.set_orientation(orientation);
         self.widget.set_orientation(orientation);
-        let vertical = orientation == gtk::Orientation::Vertical;
         let external = gtk::PolicyType::External;
         let never = gtk::PolicyType::Never;
         let (horizontal, vertical_policy) = if vertical {
@@ -258,7 +259,12 @@ impl TaskScroll {
         if update_visibility {
             // Compare with the space available without the arrows to avoid layout oscillation.
             let reserved = if self.backward.is_visible() {
-                f64::from(2 * self.arrow_size.get())
+                let length = if self.tasks.orientation() == gtk::Orientation::Vertical {
+                    self.backward.height_request()
+                } else {
+                    self.backward.width_request()
+                };
+                f64::from(2 * length)
             } else {
                 0.0
             };

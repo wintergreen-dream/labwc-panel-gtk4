@@ -1,0 +1,1 @@
+.interface-color-sample { background-color: $color; border: 1px solid alpha(currentColor, 0.30); border-radius: 4px; }

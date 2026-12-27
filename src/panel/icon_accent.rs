@@ -40,26 +40,8 @@ impl Palette {
             style.load_from_data("");
             return;
         };
-        style.load_from_data(&format!(
-            r#"
-            #labwc-panel button.task:hover:not(:disabled),
-            #labwc-panel button.task.active:not(:disabled),
-            #labwc-panel button.task.drag-file-hover:not(:disabled) {{
-                background-image: none;
-                color: @theme_fg_color;
-            }}
-            #labwc-panel button.task:hover:not(:disabled),
-            #labwc-panel button.task.drag-file-hover:not(:disabled) {{
-                background-color: rgba({r}, {g}, {b}, 0.38);
-            }}
-            #labwc-panel button.task.active:not(:disabled) {{
-                background-color: rgba({r}, {g}, {b}, 0.50);
-            }}
-            #labwc-panel button.task.active:hover:not(:disabled) {{
-                background-color: rgba({r}, {g}, {b}, 0.58);
-            }}
-            "#
-        ));
+        style.load_from_data(&include_str!("../../styles/task-icon.css")
+            .replace("$rgb", &format!("{r}, {g}, {b}")));
     }
 
     fn read(&self, icon: &gio::Icon) -> Option<Color> {

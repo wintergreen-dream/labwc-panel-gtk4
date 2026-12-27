@@ -1,0 +1,6 @@
+.panel-theme-preview {
+    background-color: $background;
+    color: $foreground;
+    border-left: 7px solid $accent;
+    padding: 10px;
+}

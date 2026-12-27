@@ -1,0 +1,7 @@
+@define-color studio_selected_bg $background;
+@define-color studio_selected_fg $foreground;
+@define-color theme_selected_bg_color @studio_selected_bg;
+@define-color theme_selected_fg_color @studio_selected_fg;
+@define-color accent_bg_color @studio_selected_bg;
+@define-color accent_fg_color @studio_selected_fg;
+@define-color accent_color mix(@studio_selected_bg, @theme_fg_color, 0.6);
