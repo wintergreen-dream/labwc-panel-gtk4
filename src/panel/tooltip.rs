@@ -22,17 +22,7 @@ impl Hint {
 
     fn show(&self, button: &gtk::Button, text: &str) {
         let popup = self.popup.upgrade().unwrap_or_else(|| {
-            let popup = super::popover(button);
-            popup.add_css_class("labwc-panel-tooltip");
-            popup.set_autohide(false);
-            popup.set_can_target(false);
-            popup.set_focusable(false);
-            // Let Wayland deliver motion to the window underneath the tooltip.
-            popup.connect_realize(|popup| {
-                if let Some(surface) = popup.surface() {
-                    surface.set_input_region(&gtk::cairo::Region::create());
-                }
-            });
+            let popup = passive_popup(button);
             let label = gtk::Label::new(None);
             label.set_wrap(true);
             label.set_max_width_chars(48);
@@ -46,6 +36,21 @@ impl Hint {
         }
         popup.popup();
     }
+}
+
+pub(super) fn passive_popup(button: &gtk::Button) -> gtk::Popover {
+    let popup = super::popover(button);
+    popup.add_css_class("labwc-panel-tooltip");
+    popup.set_autohide(false);
+    popup.set_can_target(false);
+    popup.set_focusable(false);
+    // Let Wayland deliver motion to the window underneath the tooltip.
+    popup.connect_realize(|popup| {
+        if let Some(surface) = popup.surface() {
+            surface.set_input_region(&gtk::cairo::Region::create());
+        }
+    });
+    popup
 }
 
 pub fn attach(button: &gtk::Button) {

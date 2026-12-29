@@ -1,5 +1,6 @@
 use super::{
     apps, icon_accent,
+    window_preview::{Preview, WindowKey},
     task_drag::{TaskDrag, bind_file_hover},
 };
 use crate::panel::i18n::{message as tr_format, text as tr};
@@ -81,6 +82,7 @@ struct TaskButton {
     accent: gtk::CssProvider,
     icon_cell: gtk::CenterBox,
     desktop_id: Rc<RefCell<Option<glib::GString>>>,
+    preview_key: Option<Rc<RefCell<WindowKey>>>,
 }
 struct Task {
     handle: Handle,
@@ -319,6 +321,7 @@ impl TaskScroll {
 }
 
 pub struct Windows {
+    pub(super) preview: Option<Rc<RefCell<Preview>>>,
     conn: Connection,
     manager: Option<Manager>,
     seat: Option<seat::WlSeat>,
@@ -347,6 +350,7 @@ impl Windows {
         height: i32,
         icon_size: i32,
         launchers: Rc<apps::Launchers>,
+        window_previews: bool,
     ) -> Result<Rc<RefCell<Self>>, Box<dyn std::error::Error>> {
         let startup_layout = startup_layout_name();
         show_layout(keyboard_label, &startup_layout, false);
@@ -355,6 +359,7 @@ impl Windows {
         let qh = queue.handle();
         let theme = gtk::IconTheme::for_display(&tasks.display());
         let mut state = Self {
+            preview: window_previews.then(|| Preview::bind(&globals, &conn, &qh)).flatten(),
             conn: conn.clone(),
             manager: globals.bind::<Manager, _, _>(&qh, 1..=3, ()).ok(),
             seat: globals.bind::<seat::WlSeat, _, _>(&qh, 1..=7, ()).ok(),
@@ -636,6 +641,14 @@ impl Windows {
             popover.popup();
         });
         button.add_controller(click);
+        let preview_key = self.preview.as_ref().map(|preview| {
+            let key = Rc::new(RefCell::new(WindowKey {
+                app_id: info.app_id.clone(),
+                title: info.title.clone(),
+            }));
+            Preview::attach(preview, &button, &key);
+            key
+        });
         let accent = icon_accent::style_for(&button);
         TaskButton {
             button,
@@ -644,6 +657,7 @@ impl Windows {
             accent,
             icon_cell,
             desktop_id,
+            preview_key,
         }
     }
 
@@ -678,8 +692,15 @@ impl Windows {
             .filter(|name| !name.trim().is_empty());
         let app_name = app_name.as_deref().unwrap_or(&info.app_id);
         let title = task_caption(&info.title, app_name, &info.app_id);
+        if let Some(key) = &widget.preview_key {
+            let mut key = key.borrow_mut();
+            key.app_id.clone_from(&info.app_id);
+            key.title.clone_from(&info.title);
+        }
         widget.name.set_text(title);
-        widget.button.set_tooltip_text(Some(title));
+        if widget.button.tooltip_text().as_deref() != Some(title) {
+            widget.button.set_tooltip_text(Some(title));
+        }
         if task
             .shown
             .as_ref()
