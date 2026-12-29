@@ -23,6 +23,7 @@ struct Mirror {
 struct Topology {
     monitors: gio::ListModel,
     window: glib::WeakRef<gtk::Window>,
+    panel_output_changed: Box<dyn Fn(Option<&str>)>,
     config: Rc<Config>,
     pending: Cell<bool>,
     surfaces: RefCell<Vec<wallpaper::Surface>>,
@@ -35,10 +36,14 @@ struct Topology {
 pub(in crate::panel) struct Runtime(Rc<Topology>);
 
 impl Runtime {
-    pub fn new(display: &gdk::Display, window: &gtk::Window, config: Rc<Config>) -> Self {
+    pub fn new(
+        display: &gdk::Display, window: &gtk::Window, config: Rc<Config>,
+        panel_output_changed: impl Fn(Option<&str>) + 'static,
+    ) -> Self {
         let runtime = Rc::new(Topology {
             monitors: display.monitors(),
             window: window.downgrade(),
+            panel_output_changed: Box::new(panel_output_changed),
             config,
             pending: Cell::new(false),
             surfaces: RefCell::new(Vec::new()),
@@ -112,6 +117,8 @@ impl Topology {
                 window.set_keyboard_mode(KeyboardMode::None);
                 window.set_monitor(monitor);
             }
+            let connector = monitor.and_then(|monitor| monitor.connector());
+            (self.panel_output_changed)(connector.as_deref());
             if !monitors.is_empty() && !window.is_visible() {
                 window.present();
             }

@@ -619,3 +619,8 @@ task-scroll-up = Тапсырмалар жолағын жоғары жылжыт
 task-scroll-down = Тапсырмалар жолағын төмен жылжыту
 
 save-window-screenshot = Терезе скриншотын сақтау
+
+taskbar-current-output = Тек панель орналасқан монитордағы терезелерді көрсету
+display-off-when-idle-min = Әрекетсіз кезде экрандарды өшіру, мин
+idle-display-off-status = Экрандарды өшіру
+missing-output-power-management = Композитор экрандардың қуатын басқаруды қолдамайды.

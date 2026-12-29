@@ -77,18 +77,18 @@ Translations are stored in `locales/*.ftl`. The installer copies them to `${XDG_
 | Taskbar | Click to activate or minimize a window. Right-click for window actions or to pin its application. Drag within the taskbar to reorder window buttons, or use the scroll controls that appear when the taskbar overflows. The active window is scrolled into view when you switch windows. Task buttons show the window title and fall back to the application name. While dragging a file, pause over a target window's button and then drop the file inside the raised window. |
 | Launchers | Click to launch an application or switch to its windows. Drag to reorder. Right-click for unpinning and any actions declared in the application's `.desktop` file. |
 | Indicators and tray | Right-click an indicator and choose **Hide from panel** or **Show on panel**, or drag it between the panel and tray. **Items** controls ordering and visibility. Bluetooth, brightness, theme, screenshots, clipboard, displays, and notifications are in the tray by default. |
-| Lock | Click to see idle locking, idle suspend, and locking before sleep. When idle locking is enabled, the tray shows its estimated local time. |
+| Lock | Click to see idle locking, display power-off, idle suspend, and locking before sleep. When idle locking is enabled, the tray shows its estimated local time. |
 | Date and time | Click to open the calendar. Set the date format and seconds in **Indicators**. |
 | Keyboard layout | Click for the XKB layout list. Before the compositor reports its active group, the panel shows the initial layout. Layout switching uses the optional `[keyboard] switch-command`. Leave it empty for a read-only indicator. The default command sends Ctrl+Shift through `ydotool` and requires a running `ydotoold` with access to `/dev/uinput`. |
 | Show desktop | Hover to peek at the desktop, or click to leave the windows minimized until the next click. |
 | Spacers | In `[panel] layout`, use `stretch` to fill free space and `spacer:6` for a fixed six-pixel gap. |
 | System load | Open the popup for CPU, RAM, swap, and local disk usage. Choose RAM, CPU, or icon-only mode in **Indicators**. |
 
-On compositors with window capture support, hovering over a task button shows a single-frame preview. If several windows of the same application share a title, the panel uses the first matching window it can capture. Move the pointer onto the preview to use its window controls, pin or unpin the application, or save the displayed frame as a full-resolution PNG. Saving uses the same screenshot folder and clipboard preference as the screenshot indicator. The title tooltip is used when a preview is unavailable. To disable previews, set `window-previews=false` under `[panel]` in `panel.ini` and restart the panel.
+On compositors with window capture support, hovering over a task button shows a single-frame preview. If several windows of the same application share a title, the panel uses the first matching window it can capture. Move the pointer onto the preview to use the controls below the thumbnail. Pinning and screenshots are on the left. Minimize, Restore, and Close are on the right. A screenshot saves the displayed frame as a full-resolution PNG. Saving uses the same screenshot folder and clipboard preference as the screenshot indicator. The title tooltip is used when a preview is unavailable. To disable previews, set `window-previews=false` under `[panel]` in `panel.ini` and restart the panel.
 
 The default panel is 44 logical pixels tall, with 160-pixel window buttons. Launcher and task icons default to 32 pixels and indicator icons to 24 pixels. Adjust these values in **Appearance** or in `[panel]` through `height`, `task-width`, `launcher-icon-size`, `task-icon-size`, and `indicator-icon-size`.
 
-In **Panel Settings → Appearance → Screen edge**, choose Bottom, Top, Left, or Right and apply the change. Left and right use an icon-only vertical taskbar. Window titles remain available as tooltips. In `panel.ini` this is `[panel] edge=bottom|top|left|right`, and `height` is the panel thickness on any edge.
+In **Panel Settings → Appearance → Screen edge**, choose Bottom, Top, Left, or Right and apply the change. Left and right use an icon-only vertical taskbar. Window titles remain available as tooltips. Enable **Show only windows on the panel’s monitor** to filter the taskbar on multiple monitors. A window spanning two monitors is eligible on either, and a minimized window retains its last reported monitor. In `panel.ini` this is `[panel] edge=bottom|top|left|right`, and `height` is the panel thickness on any edge.
 
 ### Application menu
 
@@ -120,7 +120,7 @@ The `mode` option accepts `text`, `icon`, and `both`. Restart the panel after ma
 
 Install `gtklock` for **Lock screen**, idle locking and locking before suspend. Verify manual locking before enabling the latter. The panel uses `gtklock --daemonize` and waits for the compositor to confirm the lock. The same locker can be opened with `labwc-panel-gtk4 --lock-screen`. Legacy `[desktop] lock-backend` and `[menu] lock-command` values no longer control locking.
 
-In **Lock screen**, set the lock and suspend idle timers independently. The shipped configuration locks after five minutes and suspends after ten minutes of inactivity. Zero disables a timer. Suspend requests go through systemd-logind and may depend on your session's Polkit policy. Lid and hardware-button behavior are managed by logind. Automatic display power-off depends on your session's display power policy.
+In **Lock screen**, set the lock, display power-off, and suspend idle timers independently. The shipped configuration locks after five minutes and suspends after ten minutes of inactivity. Zero disables a timer. Suspend requests go through systemd-logind and may depend on your session's Polkit policy. Lid and hardware-button behavior are managed by logind. Display power-off is off by default and requires compositor support for the Wayland output power-management protocol. It keeps displays in their existing layout and wakes them on input.
 
 ### System integrations
 

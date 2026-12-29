@@ -10,8 +10,9 @@ use std::{
     time::{Duration, Instant},
 };
 use wayland_client::{
-    Connection, Dispatch, Proxy, QueueHandle, delegate_noop,
+    Connection, Dispatch, Proxy, QueueHandle, WEnum, delegate_noop,
     protocol::{
+        wl_output::WlOutput,
         wl_registry::{self, WlRegistry},
         wl_seat::WlSeat,
     },
@@ -21,17 +22,42 @@ use wayland_protocols::ext::idle_notify::v1::client::{
     ext_idle_notifier_v1::ExtIdleNotifierV1,
 };
 
+use wayland_protocols_wlr::output_power_management::v1::client::{
+    zwlr_output_power_manager_v1::ZwlrOutputPowerManagerV1,
+    zwlr_output_power_v1::{self as power, ZwlrOutputPowerV1},
+};
+
 const IDLE_PROBE: Duration = Duration::from_secs(1);
 
 enum Timer {
     Activity,
     Lock,
     Suspend,
+    DisplayOff,
+}
+
+struct DisplayPower {
+    output: WlOutput,
+    control: ZwlrOutputPowerV1,
+    mode: Option<power::Mode>,
+    turned_off: bool,
+}
+
+impl DisplayPower {
+    fn destroy(self) {
+        self.control.destroy();
+        if self.output.version() >= 3 {
+            self.output.release();
+        }
+    }
 }
 
 struct State {
     lock: u32,
     suspend: u32,
+    display_off: u32,
+    power_manager: Option<ZwlrOutputPowerManagerV1>,
+    displays: HashMap<u32, DisplayPower>,
     idle_since: Option<Instant>,
     lock_elapsed: bool,
     notifier: Option<ExtIdleNotifierV1>,
@@ -48,6 +74,24 @@ impl State {
         }
     }
 
+    fn blank_displays(&mut self) {
+        for display in self.displays.values_mut() {
+            if display.mode == Some(power::Mode::On) {
+                display.control.set_mode(power::Mode::Off);
+                display.turned_off = true;
+            }
+        }
+    }
+
+    fn wake_displays(&mut self) {
+        for display in self.displays.values_mut() {
+            if display.turned_off {
+                display.control.set_mode(power::Mode::On);
+                display.turned_off = false;
+            }
+        }
+    }
+
     fn bind_global(
         &mut self,
         registry: &WlRegistry,
@@ -56,12 +100,25 @@ impl State {
         version: u32,
         queue: &QueueHandle<Self>,
     ) {
+        if interface == "wl_output"
+            && let Some(manager) = &self.power_manager
+        {
+            self.displays.entry(name).or_insert_with(|| {
+                let output = registry.bind(name, version.min(3), queue, ());
+                let control = manager.get_output_power(&output, queue, name);
+                DisplayPower { output, control, mode: None, turned_off: false }
+            });
+        }
         if interface == "wl_seat" && self.seat.is_none() {
             let Some(notifier) = &self.notifier else {
                 return;
             };
             let seat: WlSeat = registry.bind(name, version.min(7), queue, ());
-            for (minutes, action) in [(self.lock, Timer::Lock), (self.suspend, Timer::Suspend)] {
+            for (minutes, action) in [
+                (self.lock, Timer::Lock),
+                (self.suspend, Timer::Suspend),
+                (self.display_off, Timer::DisplayOff),
+            ] {
                 if minutes != 0 {
                     self.notifications.push(notifier.get_idle_notification(
                         minutes * 60_000,
@@ -103,17 +160,29 @@ impl Dispatch<WlRegistry, ()> for State {
                 if interface == "ext_idle_notifier_v1" {
                     state.notifier = Some(registry.bind(name, 1, queue, ()));
                 }
+                if interface == "zwlr_output_power_manager_v1" && state.display_off != 0 {
+                    state.power_manager = Some(registry.bind(name, 1, queue, ()));
+                    for (output, (kind, version)) in state.registry.clone() {
+                        if kind == "wl_output" {
+                            state.bind_global(registry, output, &kind, version, queue);
+                        }
+                    }
+                }
                 state.bind_global(registry, name, &interface, version, queue);
                 state.registry.insert(name, (interface, version));
             }
             wl_registry::Event::GlobalRemove { name } => {
                 state.registry.remove(&name);
+                if let Some(display) = state.displays.remove(&name) {
+                    display.destroy();
+                }
                 if state
                     .seat
                     .as_ref()
                     .is_some_and(|(seat_name, _)| *seat_name == name)
                 {
                     state.cancel_pending_suspend();
+                    state.wake_displays();
                     state.idle_since = None;
                     state.lock_elapsed = false;
                     for event in state.notifications.drain(..) {
@@ -176,15 +245,47 @@ impl Dispatch<ExtIdleNotificationV1, Timer> for State {
                 }));
             }
             (Timer::Suspend, Resumed) => state.cancel_pending_suspend(),
+            (Timer::DisplayOff, Idled) => state.blank_displays(),
+            (Timer::DisplayOff, Resumed) => state.wake_displays(),
             _ => {}
         }
     }
 }
 
+impl Dispatch<ZwlrOutputPowerV1, u32> for State {
+    fn event(
+        state: &mut Self,
+        control: &ZwlrOutputPowerV1,
+        event: power::Event,
+        name: &u32,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        let Some(display) = state.displays.get_mut(name) else {
+            return;
+        };
+        if &display.control != control {
+            return;
+        }
+        match event {
+            power::Event::Mode { mode: WEnum::Value(mode) } => display.mode = Some(mode),
+            power::Event::Failed => {
+                if let Some(display) = state.displays.remove(name) {
+                    display.destroy();
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+delegate_noop!(State: ignore WlOutput);
+delegate_noop!(State: ignore ZwlrOutputPowerManagerV1);
 delegate_noop!(State: ignore WlSeat);
 delegate_noop!(State: ignore ExtIdleNotifierV1);
 
 pub(super) struct Idle {
+    connection: Connection,
     state: Rc<RefCell<State>>,
     watch: Rc<Cell<Option<glib::SourceId>>>,
 }
@@ -199,13 +300,16 @@ impl Idle {
         Duration::from_secs(u64::from(state.lock) * 60).checked_sub(elapsed)
     }
 
-    pub(super) fn start(lock: u32, suspend: u32) -> Result<Self, Box<dyn Error>> {
+    pub(super) fn start(lock: u32, suspend: u32, display_off: u32) -> Result<Self, Box<dyn Error>> {
         let connection = Connection::connect_to_env()?;
         let mut queue = connection.new_event_queue();
         let registry = connection.display().get_registry(&queue.handle(), ());
         let mut state = State {
             lock,
             suspend,
+            display_off,
+            power_manager: None,
+            displays: HashMap::new(),
             idle_since: None,
             lock_elapsed: false,
             notifier: None,
@@ -217,6 +321,9 @@ impl Idle {
         queue.roundtrip(&mut state)?;
         if state.notifier.is_none() {
             return Err(tr("the-compositor-does-not-provide-ext-idle-notify").into());
+        }
+        if display_off != 0 && state.power_manager.is_none() {
+            eprintln!("{}", tr("missing-output-power-management"));
         }
         for (name, (interface, version)) in state.registry.clone() {
             state.bind_global(&registry, name, &interface, version, &queue.handle());
@@ -246,12 +353,15 @@ impl Idle {
                 glib::ControlFlow::Continue
             },
         )));
-        Ok(Self { state, watch })
+        Ok(Self { connection, state, watch })
     }
 }
 impl Drop for Idle {
     fn drop(&mut self) {
-        self.state.borrow_mut().cancel_pending_suspend();
+        let mut state = self.state.borrow_mut();
+        state.cancel_pending_suspend();
+        state.wake_displays();
+        let _ = self.connection.flush();
         if let Some(source) = self.watch.take() {
             source.remove();
         }

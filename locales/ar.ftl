@@ -626,3 +626,8 @@ task-scroll-up = تمرير شريط المهام لأعلى
 task-scroll-down = تمرير شريط المهام لأسفل
 
 save-window-screenshot = حفظ لقطة للنافذة
+
+taskbar-current-output = عرض نوافذ الشاشة التي توجد عليها اللوحة فقط
+display-off-when-idle-min = إطفاء الشاشات عند الخمول، بالدقائق
+idle-display-off-status = إطفاء الشاشات
+missing-output-power-management = لا يدعم المُركِّب إدارة طاقة الشاشات.

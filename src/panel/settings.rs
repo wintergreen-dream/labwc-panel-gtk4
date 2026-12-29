@@ -1286,6 +1286,9 @@ pub fn open(
         update(&edge);
         edge.connect_selected_notify(update);
     }
+    let current_output = gtk::CheckButton::with_label(tr("taskbar-current-output"));
+    current_output.set_active(config.taskbar_current_output());
+    appearance.attach(&current_output, 0, 10, 2, 1);
     let icon_sizes: Vec<_> = config::PANEL_ICON_SIZES
         .iter()
         .map(|&(id, caption, default)| {
@@ -1440,6 +1443,7 @@ pub fn open(
                     .keys
                     .set_integer("panel", "task-width", width.value_as_int());
             }
+            candidate.keys.set_boolean("panel", "taskbar-current-output", current_output.is_active());
             candidate
                 .keys
                 .set_string("panel", "layout", &elements.values());

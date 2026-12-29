@@ -622,3 +622,8 @@ task-scroll-up = Faire défiler la barre des tâches vers le haut
 task-scroll-down = Faire défiler la barre des tâches vers le bas
 
 save-window-screenshot = Enregistrer une capture de la fenêtre
+
+taskbar-current-output = Afficher uniquement les fenêtres du moniteur du panneau
+display-off-when-idle-min = Éteindre les écrans après inactivité, min
+idle-display-off-status = Extinction des écrans
+missing-output-power-management = Le compositeur ne prend pas en charge la gestion de l’alimentation des écrans.

@@ -619,3 +619,8 @@ task-scroll-up = 向上滚动任务栏
 task-scroll-down = 向下滚动任务栏
 
 save-window-screenshot = 保存窗口截图
+
+taskbar-current-output = 仅显示面板所在显示器上的窗口
+display-off-when-idle-min = 空闲时关闭显示器（分钟）
+idle-display-off-status = 关闭显示器
+missing-output-power-management = 合成器不支持显示器电源管理。

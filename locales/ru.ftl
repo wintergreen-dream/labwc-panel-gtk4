@@ -623,3 +623,8 @@ task-scroll-up = Прокрутить панель задач вверх
 task-scroll-down = Прокрутить панель задач вниз
 
 save-window-screenshot = Сохранить снимок окна
+
+taskbar-current-output = Показывать только окна на мониторе панели
+display-off-when-idle-min = Гасить экраны при бездействии, мин
+idle-display-off-status = Гашение экранов
+missing-output-power-management = Композитор не поддерживает управление питанием экранов.
