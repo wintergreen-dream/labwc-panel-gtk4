@@ -18,6 +18,7 @@ mod theme;
 mod themes;
 mod tooltip;
 mod tray;
+mod window_preview;
 mod windows;
 
 use chrono::{Datelike, Local};
@@ -300,6 +301,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
         height,
         icons[1],
         launchers.clone(),
+        config.keys.boolean("panel", "window-previews").unwrap_or(true),
     ) {
         Ok(windows) => Some(windows),
         Err(error) => {

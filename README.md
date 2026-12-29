@@ -84,6 +84,8 @@ Translations are stored in `locales/*.ftl`. The installer copies them to `${XDG_
 | Spacers | In `[panel] layout`, use `stretch` to fill free space and `spacer:6` for a fixed six-pixel gap. |
 | System load | Open the popup for CPU, RAM, swap, and local disk usage. Choose RAM, CPU, or icon-only mode in **Indicators**. |
 
+On compositors with window capture support, hovering over a task button shows a single-frame preview. If several windows of the same application share a title, the panel uses the first matching window it can capture. The title tooltip is used when a preview is unavailable. To disable previews, set `window-previews=false` under `[panel]` in `panel.ini` and restart the panel.
+
 The default panel is 44 logical pixels tall, with 160-pixel window buttons. Launcher and task icons default to 32 pixels and indicator icons to 24 pixels. Adjust these values in **Appearance** or in `[panel]` through `height`, `task-width`, `launcher-icon-size`, `task-icon-size`, and `indicator-icon-size`.
 
 In **Panel Settings → Appearance → Screen edge**, choose Bottom, Top, Left, or Right and apply the change. Left and right use an icon-only vertical taskbar. Window titles remain available as tooltips. In `panel.ini` this is `[panel] edge=bottom|top|left|right`, and `height` is the panel thickness on any edge.
