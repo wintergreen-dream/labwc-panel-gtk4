@@ -326,10 +326,14 @@ impl Preview {
 
         let body = gtk::Box::new(gtk::Orientation::Vertical, 6);
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 2);
-        row.set_halign(gtk::Align::Center);
+        row.set_direction(gtk::TextDirection::Ltr);
+        let end = gtk::Box::new(gtk::Orientation::Horizontal, 2);
+        end.set_direction(gtk::TextDirection::Ltr);
+        end.set_halign(gtk::Align::End);
+        end.set_hexpand(true);
         if let Some(actions) = &self.actions {
             let weak = Rc::downgrade(state);
-            actions.append(&row, &button, move || {
+            actions.append(&row, &end, &button, move || {
                 if let Some(state) = weak.upgrade() {
                     state.borrow_mut().clear();
                 }
@@ -367,11 +371,12 @@ impl Preview {
             });
         });
         row.append(&screenshot);
-        body.append(&row);
+        row.append(&end);
         let picture = gtk::Picture::for_paintable(texture);
         picture.set_can_shrink(false);
         body.append(&picture);
         body.append(&status);
+        body.append(&row);
         popup.set_child(Some(&body));
         self.popup = Some(popup.clone());
         popup.popup();

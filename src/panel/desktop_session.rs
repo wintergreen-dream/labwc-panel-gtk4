@@ -17,6 +17,7 @@ pub(super) struct IdleOptions {
     enabled: bool,
     lock: u32,
     suspend: u32,
+    display_off: u32,
     before_sleep: bool,
 }
 
@@ -34,6 +35,7 @@ impl IdleOptions {
             enabled: idle_enabled,
             lock: minutes("lock-minutes", 5),
             suspend: minutes("suspend-minutes", 0),
+            display_off: minutes("display-off-minutes", 0),
             before_sleep: enabled(
                 config,
                 "lock-before-system-sleep",
@@ -122,12 +124,14 @@ impl Desktop {
                 ),
             }
         }
-        let timers = |options: IdleOptions| (options.lock_delay(), options.suspend);
-        let (lock, suspend) = timers(options);
-        if previous.map(timers) != Some((lock, suspend)) {
+        let timers = |options: IdleOptions| {
+            (options.lock_delay(), options.suspend, options.display_off)
+        };
+        let (lock, suspend, display_off) = timers(options);
+        if previous.map(timers) != Some((lock, suspend, display_off)) {
             self.inactivity.replace(None);
-            if lock != 0 || suspend != 0 {
-                match idle::Idle::start(lock, suspend) {
+            if lock != 0 || suspend != 0 || display_off != 0 {
+                match idle::Idle::start(lock, suspend, display_off) {
                     Ok(idle) => {
                         self.inactivity.replace(Some(idle));
                     }
@@ -156,6 +160,7 @@ pub(super) fn indicator(
     };
     let rows = [
         (tr("idle-lock-status"), delay(options.lock_delay())),
+        (tr("idle-display-off-status"), delay(options.display_off)),
         (tr("idle-suspend-status"), delay(options.suspend)),
         (
             tr("lock-before-sleep"),
@@ -224,6 +229,7 @@ pub struct Settings {
     idle: gtk::CheckButton,
     lock: gtk::SpinButton,
     suspend: gtk::SpinButton,
+    display_off: gtk::SpinButton,
     sleep: gtk::CheckButton,
 }
 
@@ -254,6 +260,7 @@ impl Settings {
             spin
         };
         let lock = time(tr("lock-after-min"), idle.lock);
+        let display_off = time(tr("display-off-when-idle-min"), idle.display_off);
         let suspend = time(tr("suspend-when-idle-min"), idle.suspend);
         let sleep = gtk::CheckButton::with_label(tr("lock-before-sleep"));
         sleep.set_active(idle.before_sleep);
@@ -268,6 +275,7 @@ impl Settings {
                 idle: manage_idle,
                 lock,
                 suspend,
+                display_off,
                 sleep,
             },
         )
@@ -278,8 +286,10 @@ impl Settings {
         keys.set_boolean(GROUP, "manage-idle", self.idle.is_active());
         self.lock.update();
         self.suspend.update();
+        self.display_off.update();
         keys.set_integer(GROUP, "lock-minutes", self.lock.value_as_int());
         keys.set_integer(GROUP, "suspend-minutes", self.suspend.value_as_int());
+        keys.set_integer(GROUP, "display-off-minutes", self.display_off.value_as_int());
         keys.set_boolean(GROUP, "lock-before-system-sleep", self.sleep.is_active());
     }
 }

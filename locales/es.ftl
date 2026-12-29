@@ -622,3 +622,8 @@ task-scroll-up = Desplazar la barra de tareas hacia arriba
 task-scroll-down = Desplazar la barra de tareas hacia abajo
 
 save-window-screenshot = Guardar captura de la ventana
+
+taskbar-current-output = Mostrar solo las ventanas del monitor del panel
+display-off-when-idle-min = Apagar las pantallas por inactividad, min
+idle-display-off-status = Apagar las pantallas
+missing-output-power-management = El compositor no admite la gestión de energía de las pantallas.

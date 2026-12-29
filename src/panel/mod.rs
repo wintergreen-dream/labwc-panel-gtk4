@@ -334,6 +334,16 @@ pub fn run() -> Result<(), Box<dyn Error>> {
         desktop.set_sensitive(false);
     }
 
+    let display_runtime = {
+        let windows = windows.as_ref().map(Rc::downgrade);
+        let preferences = config.clone();
+        displays::Runtime::new(&display, &win, config.clone(), move |connector| {
+            if let Some(windows) = windows.as_ref().and_then(|windows| windows.upgrade()) {
+                let target = connector.filter(|_| preferences.taskbar_current_output());
+                windows.borrow_mut().set_output_filter(target);
+            }
+        })
+    };
     let panel = Rc::new(Panel {
         win: win.clone(),
         tray: tray::Tray::new(&win),
@@ -347,7 +357,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
         desktop,
         settings: RefCell::new(None),
         desktop_session: Rc::new(desktop_session::Desktop::new()),
-        display_runtime: displays::Runtime::new(&display, &win, config.clone()),
+        display_runtime,
         items: RefCell::new(Vec::new()),
         applied: RefCell::new(None),
     });

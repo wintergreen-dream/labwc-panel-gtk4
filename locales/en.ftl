@@ -622,3 +622,8 @@ task-scroll-up = Scroll taskbar up
 task-scroll-down = Scroll taskbar down
 
 save-window-screenshot = Save window screenshot
+
+taskbar-current-output = Show only windows on the panel’s monitor
+display-off-when-idle-min = Turn off displays when idle, min
+idle-display-off-status = Turn off displays
+missing-output-power-management = The compositor does not provide output power management.

@@ -7,6 +7,7 @@ use crate::panel::i18n::{message as tr_format, text as tr};
 use gtk::{glib, prelude::*};
 use std::{
     cell::{Cell, RefCell},
+    collections::HashMap,
     fs::File,
     io::Read,
     os::fd::AsRawFd,
@@ -15,7 +16,7 @@ use std::{
 use wayland_client::{
     Connection, Dispatch, Proxy, QueueHandle, event_created_child,
     globals::registry_queue_init,
-    protocol::{wl_keyboard as keyboard, wl_registry, wl_seat as seat},
+    protocol::{wl_keyboard as keyboard, wl_output, wl_registry, wl_seat as seat},
 };
 use wayland_protocols_wlr::foreign_toplevel::v1::client::{
     zwlr_foreign_toplevel_handle_v1::{self as handle, ZwlrForeignToplevelHandleV1 as Handle},
@@ -30,6 +31,7 @@ struct WindowInfo {
     active: bool,
     minimized: bool,
     maximized: bool,
+    outputs: Vec<wl_output::WlOutput>,
 }
 
 fn activate_window(handle: &Handle, seat: Option<&seat::WlSeat>, conn: &Connection) {
@@ -141,9 +143,26 @@ pub(super) struct PreviewActions {
 }
 
 impl PreviewActions {
-    pub(super) fn append(&self, row: &gtk::Box, anchor: &gtk::Button, dismiss: impl Fn() + Clone + 'static) {
-        for action in WindowAction::ALL.into_iter().filter(|action| action.available(anchor)) {
-            let button = super::window_preview::icon_button(action.icon(), action.caption());
+    pub(super) fn append(
+        &self, start: &gtk::Box, end: &gtk::Box, anchor: &gtk::Button,
+        dismiss: impl Fn() + Clone + 'static,
+    ) {
+        let restore = if anchor.has_css_class("minimized") {
+            WindowAction::RestoreMinimized
+        } else {
+            WindowAction::RestoreMaximized
+        };
+        for (action, caption) in [
+            (WindowAction::Minimize, tr("minimize")),
+            (restore, tr("restore")),
+            (WindowAction::Close, tr("close")),
+        ] {
+            let button = super::window_preview::icon_button(action.icon(), caption);
+            button.set_sensitive(action.available(anchor));
+            if matches!(action, WindowAction::Close) {
+                button.remove_css_class("flat");
+                button.add_css_class("suggested-action");
+            }
             let handle = self.handle.clone();
             let conn = self.conn.clone();
             let dismiss = dismiss.clone();
@@ -151,12 +170,12 @@ impl PreviewActions {
                 dismiss();
                 action.apply(&handle, &conn);
             });
-            row.append(&button);
+            end.append(&button);
         }
         if let Some(id) = self.desktop_id.borrow().clone() {
             let launchers = self.launchers.clone();
             let (caption, pin) = launchers.action(&id);
-            let icon = if pin { "list-add-symbolic" } else { "list-remove-symbolic" };
+            let icon = if pin { "non-starred-symbolic" } else { "starred-symbolic" };
             let button = super::window_preview::icon_button(icon, caption);
             let anchor = anchor.downgrade();
             button.connect_clicked(move |_| {
@@ -166,7 +185,7 @@ impl PreviewActions {
                     launchers.set_from_button(&anchor, &id, pinned);
                 }
             });
-            row.append(&button);
+            start.append(&button);
         }
     }
 }
@@ -186,6 +205,7 @@ struct Task {
     shown: Option<WindowInfo>,
     widget: Option<TaskButton>,
     desktop: WindowDesktop,
+    last_outputs: Vec<wl_output::WlOutput>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -418,6 +438,8 @@ impl TaskScroll {
 
 pub struct Windows {
     pub(super) preview: Option<Rc<RefCell<Preview>>>,
+    outputs: HashMap<u32, (wl_output::WlOutput, Option<String>)>,
+    output_filter: Option<String>,
     conn: Connection,
     manager: Option<Manager>,
     seat: Option<seat::WlSeat>,
@@ -455,7 +477,14 @@ impl Windows {
         let (globals, mut queue) = registry_queue_init::<Self>(&conn)?;
         let qh = queue.handle();
         let theme = gtk::IconTheme::for_display(&tasks.display());
+        // Bind outputs first so the toplevel manager can report output membership.
+        let outputs = globals.contents().clone_list().into_iter()
+            .filter(|global| global.interface == "wl_output")
+            .map(|global| (global.name, (globals.registry().bind(global.name, global.version.min(4), &qh, global.name), None)))
+            .collect();
         let mut state = Self {
+            outputs,
+            output_filter: None,
             preview: window_previews.then(|| Preview::bind(&globals, &conn, &qh, screenshots)).flatten(),
             conn: conn.clone(),
             manager: globals.bind::<Manager, _, _>(&qh, 1..=3, ()).ok(),
@@ -532,6 +561,29 @@ impl Windows {
             });
         });
         Ok(state)
+    }
+
+    pub(super) fn set_output_filter(&mut self, connector: Option<&str>) {
+        if self.output_filter.as_deref() != connector {
+            self.output_filter = connector.map(str::to_owned);
+            self.refresh_output_filter();
+        }
+    }
+
+    fn refresh_output_filter(&self) {
+        for task in &self.tasks {
+            if let Some(widget) = &task.widget {
+                widget.button.set_visible(self.on_panel_output(&task.last_outputs));
+            }
+        }
+    }
+
+    fn on_panel_output(&self, outputs: &[wl_output::WlOutput]) -> bool {
+        let names = outputs.iter().filter_map(|output| {
+            self.outputs.values().find(|(bound, _)| bound == output)
+                .and_then(|(_, name)| name.as_deref())
+        });
+        on_output(self.output_filter.as_deref(), names)
     }
 
     pub fn matching(&self, id: &str) -> Vec<(Handle, String, bool)> {
@@ -750,6 +802,10 @@ impl Windows {
             self.task_box.append(&widget.button);
             self.tasks[index].widget = Some(widget);
         }
+        if !info.outputs.is_empty() {
+            self.tasks[index].last_outputs.clone_from(&info.outputs);
+        }
+        let visible = self.on_panel_output(&self.tasks[index].last_outputs);
         let task = &mut self.tasks[index];
         let newly_active = info.active
             && !info.minimized
@@ -815,7 +871,8 @@ impl Windows {
             }
             state => state,
         };
-        if newly_active {
+        widget.button.set_visible(visible);
+        if newly_active && visible {
             self.task_scroll.reveal(&self.task_box, &widget.button);
         }
         task.shown = Some(info);
@@ -936,15 +993,54 @@ impl Drop for Windows {
     }
 }
 
+fn on_output<'a>(target: Option<&str>, mut names: impl Iterator<Item = &'a str>) -> bool {
+    let Some(target) = target else { return true };
+    let Some(first) = names.next() else { return true };
+    first == target || names.any(|name| name == target)
+}
+
 impl Dispatch<wl_registry::WlRegistry, wayland_client::globals::GlobalListContents> for Windows {
     fn event(
-        _: &mut Self,
-        _: &wl_registry::WlRegistry,
-        _: wl_registry::Event,
+        state: &mut Self,
+        registry: &wl_registry::WlRegistry,
+        event: wl_registry::Event,
         _: &wayland_client::globals::GlobalListContents,
         _: &Connection,
-        _: &QueueHandle<Self>,
+        qh: &QueueHandle<Self>,
     ) {
+        match event {
+            wl_registry::Event::Global { name, interface, version } if interface == "wl_output" => {
+                state.outputs.entry(name).or_insert_with(|| (registry.bind(name, version.min(4), qh, name), None));
+            }
+            wl_registry::Event::GlobalRemove { name } => {
+                if let Some((output, _)) = state.outputs.remove(&name) {
+                    // Keep the proxy until the next dispatch flushes the release.
+                    if output.version() >= 3 {
+                        output.release();
+                    }
+                    for task in &mut state.tasks {
+                        task.pending.outputs.retain(|item| *item != output);
+                        task.last_outputs.retain(|item| *item != output);
+                    }
+                    state.refresh_output_filter();
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<wl_output::WlOutput, u32> for Windows {
+    fn event(
+        state: &mut Self, _: &wl_output::WlOutput, event: wl_output::Event, id: &u32,
+        _: &Connection, _: &QueueHandle<Self>,
+    ) {
+        if let wl_output::Event::Name { name } = event
+            && let Some((_, connector)) = state.outputs.get_mut(id)
+        {
+            *connector = Some(name);
+            state.refresh_output_filter();
+        }
     }
 }
 
@@ -1046,6 +1142,7 @@ impl Dispatch<Manager, ()> for Windows {
                 shown: None,
                 widget: None,
                 desktop: WindowDesktop::Normal,
+                last_outputs: Vec::new(),
             }),
             manager::Event::Finished => state.manager = None,
             _ => {}
@@ -1090,6 +1187,12 @@ impl Dispatch<Handle, ()> for Windows {
                     }
                 }
             }
+            handle::Event::OutputEnter { output } => {
+                if !task.pending.outputs.contains(&output) {
+                    task.pending.outputs.push(output);
+                }
+            }
+            handle::Event::OutputLeave { output } => task.pending.outputs.retain(|item| *item != output),
             handle::Event::Done => state.update(handle),
             handle::Event::Closed => {
                 if let Some(widget) = &task.widget {
@@ -1110,7 +1213,15 @@ use std::os::fd::AsFd;
 
 #[cfg(test)]
 mod tests {
-    use super::task_caption;
+    use super::{on_output, task_caption};
+
+    #[test]
+    fn taskbar_output_filter_handles_spanning_windows_and_missing_output_metadata() {
+        assert!(on_output(Some("eDP-1"), ["DP-1", "eDP-1"].into_iter()));
+        assert!(!on_output(Some("eDP-1"), ["DP-1"].into_iter()));
+        assert!(on_output(Some("eDP-1"), std::iter::empty()));
+        assert!(on_output(None, ["DP-1"].into_iter()));
+    }
 
     #[test]
     fn taskbar_caption_uses_the_document_or_session_title() {

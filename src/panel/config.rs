@@ -479,6 +479,10 @@ impl Config {
             .unwrap_or_default()
     }
 
+    pub(super) fn taskbar_current_output(&self) -> bool {
+        self.keys.boolean("panel", "taskbar-current-output").unwrap_or(false)
+    }
+
     pub fn task_width(&self) -> i32 {
         self.options
             .task_width
