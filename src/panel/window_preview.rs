@@ -29,10 +29,36 @@ use wayland_protocols::ext::{
 };
 
 const HOVER_DELAY: Duration = Duration::from_millis(400);
-const CAPTURE_TIMEOUT: Duration = Duration::from_millis(900);
+const CAPTURE_TIMEOUT: Duration = Duration::from_millis(1500);
 const MAX_CAPTURE_BYTES: u64 = 32 * 1024 * 1024;
 const PREVIEW_WIDTH: u32 = 240;
 const PREVIEW_HEIGHT: u32 = 152;
+
+fn debug(message: std::fmt::Arguments<'_>) {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *ENABLED.get_or_init(|| std::env::var_os("LABWC_PANEL_PREVIEW_DEBUG").as_deref() == Some(std::ffi::OsStr::new("1"))) {
+        eprintln!("labwc-panel: window preview: {message}");
+    }
+}
+
+fn supported_format(format: wl_shm::Format) -> bool {
+    matches!(
+        format,
+        wl_shm::Format::Xrgb8888 | wl_shm::Format::Argb8888
+            | wl_shm::Format::Xbgr8888 | wl_shm::Format::Abgr8888
+    )
+}
+
+fn rgba_pixel(format: wl_shm::Format, pixel: [u8; 4]) -> [u8; 4] {
+    let [low, green, high, alpha] = pixel;
+    match format {
+        wl_shm::Format::Xrgb8888 => [high, green, low, 255],
+        wl_shm::Format::Argb8888 => [high, green, low, alpha],
+        wl_shm::Format::Xbgr8888 => [low, green, high, 255],
+        wl_shm::Format::Abgr8888 => [low, green, high, alpha],
+        _ => unreachable!("only supported SHM formats are used for capture"),
+    }
+}
 
 #[derive(Clone, PartialEq, Eq)]
 pub(super) struct WindowKey {
@@ -67,13 +93,21 @@ impl Preview {
         conn: &Connection,
         queue: &QueueHandle<Windows>,
     ) -> Option<Rc<RefCell<Self>>> {
+        let source = globals.bind(queue, 1..=1, ());
+        let copy = globals.bind(queue, 1..=1, ());
+        let shm = globals.bind(queue, 1..=1, ());
+        let list = globals.bind(queue, 1..=1, ());
+        debug(format_args!(
+            "protocols: source={}, copy={}, shm={}, window list={}",
+            source.is_ok(), copy.is_ok(), shm.is_ok(), list.is_ok(),
+        ));
         Some(Rc::new(RefCell::new(Self {
             conn: conn.clone(),
             queue: queue.clone(),
-            source: globals.bind(queue, 1..=1, ()).ok()?,
-            copy: globals.bind(queue, 1..=1, ()).ok()?,
-            shm: globals.bind(queue, 1..=1, ()).ok()?,
-            _list: globals.bind(queue, 1..=1, ()).ok()?,
+            source: source.ok()?,
+            copy: copy.ok()?,
+            shm: shm.ok()?,
+            _list: list.ok()?,
             windows: Vec::new(),
             owner: glib::WeakRef::new(),
             timer: None,
@@ -116,6 +150,7 @@ impl Preview {
                         if let Some(state) = state.upgrade() {
                             let mut preview = state.borrow_mut();
                             preview.timer.take();
+                            debug(format_args!("capture timed out"));
                             preview.clear();
                         }
                     }));
@@ -163,6 +198,7 @@ impl Preview {
             .filter(|window| window.ready && window.key == *key && window.handle.is_alive())
             .map(|window| window.handle.clone())
             .collect();
+        debug(format_args!("{} matching windows", self.candidates.len()));
         self.next_candidate();
     }
 
@@ -175,8 +211,7 @@ impl Preview {
                 source,
                 session,
                 size: None,
-                xrgb: false,
-                argb: false,
+                format: None,
                 pixels: None,
             });
         }
@@ -224,8 +259,7 @@ struct Capture {
     source: source::ExtImageCaptureSourceV1,
     session: session::ExtImageCopyCaptureSessionV1,
     size: Option<(u32, u32)>,
-    xrgb: bool,
-    argb: bool,
+    format: Option<wl_shm::Format>,
     pixels: Option<Pixels>,
 }
 
@@ -245,26 +279,25 @@ struct Pixels {
     buffer: wl_buffer::WlBuffer,
     file: File,
     size: (u32, u32),
-    alpha: bool,
+    format: wl_shm::Format,
     upright: bool,
 }
 
 impl Capture {
-    fn start(&mut self, shm: &wl_shm::WlShm, queue: &QueueHandle<Windows>) -> Option<()> {
-        let (width, height) = self.size?;
-        if width == 0 || height == 0 || (!self.xrgb && !self.argb) {
-            return None;
-        }
-        let stride = width.checked_mul(4)?;
+    fn start(&mut self, shm: &wl_shm::WlShm, queue: &QueueHandle<Windows>) -> Result<(), &'static str> {
+        let (width, height) = self.size.ok_or("missing dimensions")?;
+        let format = self.format.ok_or("no supported SHM format")?;
+        let stride = width.checked_mul(4).ok_or("invalid stride")?;
         let bytes = u64::from(stride) * u64::from(height);
         if bytes > MAX_CAPTURE_BYTES {
-            return None;
+            return Err("buffer exceeds capture limit");
         }
-        let fd = rustix::fs::memfd_create(c"labwc-window-preview", rustix::fs::MemfdFlags::CLOEXEC).ok()?;
+        let fd = rustix::fs::memfd_create(c"labwc-window-preview", rustix::fs::MemfdFlags::CLOEXEC)
+            .map_err(|_| "could not create shared buffer")?;
         let file = File::from(fd);
-        file.set_len(bytes).ok()?;
+        file.set_len(bytes).map_err(|_| "could not size shared buffer")?;
+        debug(format_args!("requesting {width}x{height} frame ({format:?})"));
         let pool = shm.create_pool(file.as_fd(), bytes as i32, queue, ());
-        let format = if self.xrgb { wl_shm::Format::Xrgb8888 } else { wl_shm::Format::Argb8888 };
         let buffer = pool.create_buffer(0, width as i32, height as i32, stride as i32, format, queue, ());
         pool.destroy();
 
@@ -277,10 +310,10 @@ impl Capture {
             buffer,
             file,
             size: (width, height),
-            alpha: !self.xrgb,
+            format,
             upright: true,
         });
-        Some(())
+        Ok(())
     }
 }
 
@@ -302,9 +335,8 @@ impl Pixels {
             self.file.read_exact_at(&mut row, source_y * u64::from(width) * 4).ok()?;
             for x in 0..w {
                 let offset = (u64::from(x) * u64::from(width) / u64::from(w) * 4) as usize;
-                let pixel = u32::from_ne_bytes(row[offset..offset + 4].try_into().unwrap());
-                let [alpha, red, green, blue] = pixel.to_be_bytes();
-                rgba.extend_from_slice(&[red, green, blue, if self.alpha { alpha } else { 255 }]);
+                let pixel = row[offset..offset + 4].try_into().unwrap();
+                rgba.extend_from_slice(&rgba_pixel(self.format, pixel));
             }
         }
         Some(gdk::MemoryTexture::new(
@@ -371,14 +403,29 @@ impl Dispatch<session::ExtImageCopyCaptureSessionV1, ()> for Windows {
         let Some(capture) = capture.as_mut().filter(|capture| capture.session == *session) else { return };
         match event {
             session::Event::BufferSize { width, height } => capture.size = Some((width, height)),
-            session::Event::ShmFormat { format: WEnum::Value(wl_shm::Format::Xrgb8888) } => capture.xrgb = true,
-            session::Event::ShmFormat { format: WEnum::Value(wl_shm::Format::Argb8888) } => capture.argb = true,
+            session::Event::ShmFormat { format } => {
+                debug(format_args!("compositor offered SHM format {format:?}"));
+                if let WEnum::Value(format) = format
+                    && supported_format(format) && capture.format.is_none()
+                {
+                    capture.format = Some(format);
+                }
+            }
             session::Event::Done if capture.pixels.is_none() => {
-                if capture.start(shm, queue).is_none() {
+                // The capture source may announce dimensions only after rendering its first scene.
+                if !capture.size.is_some_and(|(width, height)| width > 0 && height > 0) {
+                    debug(format_args!("waiting for nonzero window dimensions"));
+                    return;
+                }
+                if let Err(error) = capture.start(shm, queue) {
+                    debug(format_args!("{error}"));
                     preview.next_candidate();
                 }
             }
-            session::Event::Stopped => preview.next_candidate(),
+            session::Event::Stopped => {
+                debug(format_args!("compositor stopped the capture session"));
+                preview.next_candidate();
+            }
             _ => {}
         }
     }
@@ -392,17 +439,43 @@ impl Dispatch<frame::ExtImageCopyCaptureFrameV1, ()> for Windows {
             .filter(|pixels| pixels.frame == *frame) else { return };
         match event {
             frame::Event::Transform { transform } => {
+                debug(format_args!("frame transform {transform:?}"));
                 pixels.upright = transform == WEnum::Value(wl_output::Transform::Normal);
             }
             frame::Event::Ready => {
                 if let Some(texture) = pixels.thumbnail() {
+                    debug(format_args!("showing captured frame"));
                     preview.show(&texture);
                 } else {
+                    debug(format_args!("could not turn the captured frame into a thumbnail"));
                     preview.next_candidate();
                 }
             }
-            frame::Event::Failed { .. } => preview.next_candidate(),
+            frame::Event::Failed { reason } => {
+                debug(format_args!("compositor rejected the frame: {reason:?}"));
+                preview.next_candidate();
+            }
             _ => {}
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rgba_preview_channels_for_wlroots_shm_formats() {
+        use wl_shm::Format::*;
+        let pixel = [10, 20, 30, 40];
+        for (format, expected) in [
+            (Xrgb8888, [30, 20, 10, 255]),
+            (Argb8888, [30, 20, 10, 40]),
+            (Xbgr8888, [10, 20, 30, 255]),
+            (Abgr8888, [10, 20, 30, 40]),
+        ] {
+            assert!(supported_format(format));
+            assert_eq!(rgba_pixel(format, pixel), expected);
         }
     }
 }
