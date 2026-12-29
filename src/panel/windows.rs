@@ -155,8 +155,8 @@ impl PreviewActions {
         }
         if let Some(id) = self.desktop_id.borrow().clone() {
             let launchers = self.launchers.clone();
-            let (caption, pinned) = launchers.action(&id);
-            let icon = if pinned { "list-remove-symbolic" } else { "list-add-symbolic" };
+            let (caption, pin) = launchers.action(&id);
+            let icon = if pin { "list-add-symbolic" } else { "list-remove-symbolic" };
             let button = super::window_preview::icon_button(icon, caption);
             let anchor = anchor.downgrade();
             button.connect_clicked(move |_| {
