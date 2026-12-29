@@ -617,3 +617,5 @@ panel-edge-right = 右侧
 panel-thickness-px = 面板厚度（像素）
 task-scroll-up = 向上滚动任务栏
 task-scroll-down = 向下滚动任务栏
+
+save-window-screenshot = 保存窗口截图

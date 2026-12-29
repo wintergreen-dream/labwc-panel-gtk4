@@ -620,3 +620,5 @@ panel-edge-right = Derecha
 panel-thickness-px = Grosor del panel, px
 task-scroll-up = Desplazar la barra de tareas hacia arriba
 task-scroll-down = Desplazar la barra de tareas hacia abajo
+
+save-window-screenshot = Guardar captura de la ventana
