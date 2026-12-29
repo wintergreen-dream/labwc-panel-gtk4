@@ -205,9 +205,9 @@ impl WindowScreenshots {
             Ok(path) => path,
             Err(error) => return error,
         };
-        if !texture.save_to_png(&path) {
+        if let Err(error) = texture.save_to_png(&path) {
             let _ = fs::remove_file(&path);
-            return tr_format("could-not-create-file", &[("e", path.display().to_string())]);
+            return tr_format("could-not-create-file", &[("e", error.to_string())]);
         }
         saved_message(&path, self.config.screenshot_clipboard(), &self.clipboard).await.0
     }
