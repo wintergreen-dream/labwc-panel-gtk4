@@ -1,4 +1,5 @@
-use super::{tooltip, windows::Windows};
+use super::{modules::screenshot::WindowScreenshots, windows::{PreviewActions, Windows}};
+use crate::panel::i18n::text as tr;
 use gtk::{gdk, glib, prelude::*};
 use std::{
     cell::RefCell,
@@ -31,8 +32,9 @@ use wayland_protocols::ext::{
 const HOVER_DELAY: Duration = Duration::from_millis(400);
 const CAPTURE_TIMEOUT: Duration = Duration::from_millis(1500);
 const MAX_CAPTURE_BYTES: u64 = 32 * 1024 * 1024;
-const PREVIEW_WIDTH: u32 = 240;
-const PREVIEW_HEIGHT: u32 = 152;
+const PREVIEW_WIDTH: u32 = 288;
+const PREVIEW_HEIGHT: u32 = 182;
+const LEAVE_DELAY: Duration = Duration::from_millis(350);
 
 fn debug(message: std::fmt::Arguments<'_>) {
     static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -85,6 +87,9 @@ pub(super) struct Preview {
     candidates: VecDeque<toplevel::ExtForeignToplevelHandleV1>,
     capture: Option<Capture>,
     popup: Option<gtk::Popover>,
+    actions: Option<Rc<PreviewActions>>,
+    close_timer: Option<glib::SourceId>,
+    screenshots: WindowScreenshots,
 }
 
 impl Preview {
@@ -92,6 +97,7 @@ impl Preview {
         globals: &GlobalList,
         conn: &Connection,
         queue: &QueueHandle<Windows>,
+        screenshots: WindowScreenshots,
     ) -> Option<Rc<RefCell<Self>>> {
         let source = globals.bind(queue, 1..=1, ());
         let copy = globals.bind(queue, 1..=1, ());
@@ -114,6 +120,9 @@ impl Preview {
             candidates: VecDeque::new(),
             capture: None,
             popup: None,
+            actions: None,
+            close_timer: None,
+            screenshots,
         })))
     }
 
@@ -121,18 +130,25 @@ impl Preview {
         preview: &Rc<RefCell<Self>>,
         button: &gtk::Button,
         key: &Rc<RefCell<WindowKey>>,
+        actions: Rc<PreviewActions>,
     ) {
         let motion = gtk::EventControllerMotion::new();
-        let state = Rc::downgrade(preview);
+        let weak = Rc::downgrade(preview);
+        let state = weak.clone();
         let anchor = button.downgrade();
         let key = key.clone();
         motion.connect_enter(move |motion, _, _| {
             let (Some(state), Some(button)) = (state.upgrade(), anchor.upgrade()) else {
                 return;
             };
-            let mut preview = state.borrow_mut();
+            let Ok(mut preview) = state.try_borrow_mut() else { return };
+            if preview.popup.is_some() && preview.owner.upgrade().as_ref() == Some(&button) {
+                preview.cancel_close();
+                return;
+            }
             preview.clear();
             preview.owner.set(Some(&button));
+            preview.actions = Some(actions.clone());
             let state = Rc::downgrade(&state);
             let pointer = motion.downgrade();
             let key = key.clone();
@@ -162,24 +178,44 @@ impl Preview {
             let anchor = button.downgrade();
             move || {
                 if let Some(state) = state.upgrade() {
-                    let mut preview = state.borrow_mut();
+                    let Ok(mut preview) = state.try_borrow_mut() else { return };
                     if anchor.upgrade().is_some_and(|button| preview.owner.upgrade() == Some(button)) {
                         preview.clear();
                     }
                 }
             }
         };
-        let leave = cancel.clone();
-        motion.connect_leave(move |_| leave());
+        let anchor = button.downgrade();
+        motion.connect_leave(move |_| {
+            let (Some(state), Some(button)) = (weak.upgrade(), anchor.upgrade()) else { return };
+            let Ok(mut preview) = state.try_borrow_mut() else { return };
+            if preview.owner.upgrade().as_ref() == Some(&button) {
+                if preview.popup.is_some() {
+                    preview.close_after_delay(&state);
+                } else {
+                    preview.clear();
+                }
+            }
+        });
         button.add_controller(motion);
         let clicked = cancel.clone();
         let click = super::gesture(0);
         click.set_propagation_phase(gtk::PropagationPhase::Capture);
-        click.connect_pressed(move |_, _, _, _| clicked());
+        click.set_propagation_limit(gtk::PropagationLimit::SameNative);
+        let anchor = button.downgrade();
+        click.connect_pressed(move |_, _, x, y| {
+            // The popover is parented to this button, but its clicks must reach its controls.
+            if anchor.upgrade().is_some_and(|anchor| {
+                x >= 0.0 && y >= 0.0 && x < f64::from(anchor.width()) && y < f64::from(anchor.height())
+            }) {
+                clicked();
+            }
+        });
         button.add_controller(click);
         let scrolling = cancel.clone();
         let scroll = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::BOTH_AXES);
         scroll.set_propagation_phase(gtk::PropagationPhase::Capture);
+        scroll.set_propagation_limit(gtk::PropagationLimit::SameNative);
         scroll.connect_scroll(move |_, _, _| {
             scrolling();
             glib::Propagation::Proceed
@@ -218,7 +254,26 @@ impl Preview {
         let _ = self.conn.flush();
     }
 
+    fn cancel_close(&mut self) {
+        if let Some(timer) = self.close_timer.take() {
+            timer.remove();
+        }
+    }
+
+    fn close_after_delay(&mut self, state: &Rc<RefCell<Self>>) {
+        self.cancel_close();
+        let state = Rc::downgrade(state);
+        self.close_timer = Some(glib::timeout_add_local_once(LEAVE_DELAY, move || {
+            if let Some(state) = state.upgrade() {
+                let mut preview = state.borrow_mut();
+                preview.close_timer.take();
+                preview.clear();
+            }
+        }));
+    }
+
     fn clear(&mut self) {
+        self.cancel_close();
         if let Some(timer) = self.timer.take() {
             timer.remove();
         }
@@ -231,9 +286,10 @@ impl Preview {
             popup.unparent();
         }
         self.owner.set(None);
+        self.actions = None;
     }
 
-    fn show(&mut self, texture: &gdk::MemoryTexture) {
+    fn show(&mut self, state: &Rc<RefCell<Self>>, texture: &gdk::MemoryTexture, image: Rc<CapturedImage>) {
         let Some(button) = self.owner.upgrade().filter(|button| button.is_mapped() && button.has_tooltip())
         else {
             self.clear();
@@ -245,14 +301,90 @@ impl Preview {
         self.candidates.clear();
         self.capture.take();
         let _ = self.conn.flush();
-        let popup = tooltip::passive_popup(&button);
+        let popup = super::popover(&button);
+        popup.set_autohide(false);
         super::suppress_tooltip(&button, &popup);
+
+        let motion = gtk::EventControllerMotion::new();
+        let weak = Rc::downgrade(state);
+        motion.connect_enter(move |_, _, _| {
+            if let Some(state) = weak.upgrade()
+                && let Ok(mut preview) = state.try_borrow_mut()
+            {
+                preview.cancel_close();
+            }
+        });
+        let weak = Rc::downgrade(state);
+        motion.connect_leave(move |_| {
+            if let Some(state) = weak.upgrade()
+                && let Ok(mut preview) = state.try_borrow_mut()
+            {
+                preview.close_after_delay(&state);
+            }
+        });
+        popup.add_controller(motion);
+
+        let body = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 2);
+        row.set_halign(gtk::Align::Center);
+        if let Some(actions) = &self.actions {
+            let weak = Rc::downgrade(state);
+            actions.append(&row, &button, move || {
+                if let Some(state) = weak.upgrade() {
+                    state.borrow_mut().clear();
+                }
+            });
+        }
+
+        let status = gtk::Label::new(None);
+        status.set_wrap(true);
+        status.set_max_width_chars(38);
+        status.set_visible(false);
+        let screenshot = icon_button("camera-photo-symbolic", tr("save-window-screenshot"));
+        let output = self.screenshots.clone();
+        let result_label = status.downgrade();
+        screenshot.connect_clicked(move |button| {
+            let image = image.clone();
+            let output = output.clone();
+            let result_label = result_label.clone();
+            button.set_sensitive(false);
+            let button = button.downgrade();
+            glib::spawn_future_local(async move {
+                let message = match image.texture(image.size) {
+                    Some(texture) => output.save(&texture).await,
+                    None => crate::panel::i18n::message(
+                        "could-not-read-screenshot",
+                        &[("error", tr("error").to_owned())],
+                    ),
+                };
+                if let Some(label) = result_label.upgrade() {
+                    label.set_text(&message);
+                    label.set_visible(true);
+                }
+                if let Some(button) = button.upgrade() {
+                    button.set_sensitive(true);
+                }
+            });
+        });
+        row.append(&screenshot);
+        body.append(&row);
         let picture = gtk::Picture::for_paintable(texture);
         picture.set_can_shrink(false);
-        popup.set_child(Some(&picture));
+        body.append(&picture);
+        body.append(&status);
+        popup.set_child(Some(&body));
         self.popup = Some(popup.clone());
         popup.popup();
     }
+}
+
+pub(super) fn icon_button(icon: &str, caption: &str) -> gtk::Button {
+    let button = gtk::Button::from_icon_name(icon);
+    button.add_css_class("flat");
+    button.set_focus_on_click(false);
+    button.set_tooltip_text(Some(caption));
+    button.update_property(&[gtk::accessible::Property::Label(caption)]);
+    button
 }
 
 struct Capture {
@@ -277,10 +409,14 @@ impl Drop for Capture {
 struct Pixels {
     frame: frame::ExtImageCopyCaptureFrameV1,
     buffer: wl_buffer::WlBuffer,
+    image: Rc<CapturedImage>,
+    upright: bool,
+}
+
+struct CapturedImage {
     file: File,
     size: (u32, u32),
     format: wl_shm::Format,
-    upright: bool,
 }
 
 impl Capture {
@@ -308,25 +444,25 @@ impl Capture {
         self.pixels = Some(Pixels {
             frame,
             buffer,
-            file,
-            size: (width, height),
-            format,
+            image: Rc::new(CapturedImage { file, size: (width, height), format }),
             upright: true,
         });
         Ok(())
     }
 }
 
-impl Pixels {
+impl CapturedImage {
     fn thumbnail(&self) -> Option<gdk::MemoryTexture> {
-        if !self.upright {
-            return None;
-        }
         let (width, height) = self.size;
         let scale = (f64::from(PREVIEW_WIDTH) / f64::from(width))
-            .min(f64::from(PREVIEW_HEIGHT) / f64::from(height)).min(1.0);
+            .min(f64::from(PREVIEW_HEIGHT) / f64::from(height)).min(1.2);
         let w = (f64::from(width) * scale).round().max(1.0) as u32;
         let h = (f64::from(height) * scale).round().max(1.0) as u32;
+        self.texture((w, h))
+    }
+
+    fn texture(&self, (w, h): (u32, u32)) -> Option<gdk::MemoryTexture> {
+        let (width, height) = self.size;
         let mut rgba = Vec::with_capacity((w * h * 4) as usize);
         let mut row = vec![0; (width * 4) as usize];
         // Read only rows sampled by the thumbnail, rather than copying the whole window.
@@ -433,8 +569,8 @@ impl Dispatch<session::ExtImageCopyCaptureSessionV1, ()> for Windows {
 
 impl Dispatch<frame::ExtImageCopyCaptureFrameV1, ()> for Windows {
     fn event(state: &mut Self, frame: &frame::ExtImageCopyCaptureFrameV1, event: frame::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
-        let Some(preview) = &state.preview else { return };
-        let mut preview = preview.borrow_mut();
+        let Some(controller) = &state.preview else { return };
+        let mut preview = controller.borrow_mut();
         let Some(pixels) = preview.capture.as_mut().and_then(|capture| capture.pixels.as_mut())
             .filter(|pixels| pixels.frame == *frame) else { return };
         match event {
@@ -443,9 +579,10 @@ impl Dispatch<frame::ExtImageCopyCaptureFrameV1, ()> for Windows {
                 pixels.upright = transform == WEnum::Value(wl_output::Transform::Normal);
             }
             frame::Event::Ready => {
-                if let Some(texture) = pixels.thumbnail() {
+                let image = pixels.image.clone();
+                if pixels.upright && let Some(texture) = image.thumbnail() {
                     debug(format_args!("showing captured frame"));
-                    preview.show(&texture);
+                    preview.show(controller, &texture, image);
                 } else {
                     debug(format_args!("could not turn the captured frame into a thumbnail"));
                     preview.next_candidate();

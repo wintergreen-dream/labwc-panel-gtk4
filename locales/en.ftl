@@ -620,3 +620,5 @@ panel-edge-right = Right
 panel-thickness-px = Panel thickness, px
 task-scroll-up = Scroll taskbar up
 task-scroll-down = Scroll taskbar down
+
+save-window-screenshot = Save window screenshot

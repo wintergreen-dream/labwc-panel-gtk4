@@ -624,3 +624,5 @@ panel-edge-right = اليمين
 panel-thickness-px = سُمك اللوحة بالبكسل
 task-scroll-up = تمرير شريط المهام لأعلى
 task-scroll-down = تمرير شريط المهام لأسفل
+
+save-window-screenshot = حفظ لقطة للنافذة

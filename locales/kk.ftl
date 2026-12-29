@@ -617,3 +617,5 @@ panel-edge-right = Оң жақ
 panel-thickness-px = Панель қалыңдығы, пиксель
 task-scroll-up = Тапсырмалар жолағын жоғары жылжыту
 task-scroll-down = Тапсырмалар жолағын төмен жылжыту
+
+save-window-screenshot = Терезе скриншотын сақтау

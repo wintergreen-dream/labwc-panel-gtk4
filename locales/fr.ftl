@@ -620,3 +620,5 @@ panel-edge-right = Droite
 panel-thickness-px = Épaisseur du panneau, px
 task-scroll-up = Faire défiler la barre des tâches vers le haut
 task-scroll-down = Faire défiler la barre des tâches vers le bas
+
+save-window-screenshot = Enregistrer une capture de la fenêtre

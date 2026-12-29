@@ -293,6 +293,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     let orientation = if vertical { gtk::Orientation::Vertical } else { gtk::Orientation::Horizontal };
     taskbar.configure(orientation, if vertical { height } else { width }, height);
     let launchers = Rc::new(apps::Launchers::new(config.clone()));
+    let clipboard = Rc::new(OnceCell::new());
     let windows = match windows::Windows::connect(
         &tasks,
         taskbar.clone(),
@@ -302,6 +303,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
         icons[1],
         launchers.clone(),
         config.keys.boolean("panel", "window-previews").unwrap_or(true),
+        modules::screenshot::WindowScreenshots::new(config.clone(), clipboard.clone()),
     ) {
         Ok(windows) => Some(windows),
         Err(error) => {
@@ -339,7 +341,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
         config: config.clone(),
         launchers,
         windows,
-        clipboard: Rc::new(OnceCell::new()),
+        clipboard,
         taskbar,
         keyboard,
         desktop,

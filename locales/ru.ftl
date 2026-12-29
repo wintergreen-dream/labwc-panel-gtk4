@@ -621,3 +621,5 @@ panel-edge-right = Правый
 panel-thickness-px = Толщина панели, пикс.
 task-scroll-up = Прокрутить панель задач вверх
 task-scroll-down = Прокрутить панель задач вниз
+
+save-window-screenshot = Сохранить снимок окна

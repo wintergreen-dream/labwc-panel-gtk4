@@ -1,5 +1,5 @@
 use super::{
-    apps, icon_accent,
+    apps, icon_accent, modules::screenshot::WindowScreenshots,
     window_preview::{Preview, WindowKey},
     task_drag::{TaskDrag, bind_file_hover},
 };
@@ -73,6 +73,102 @@ fn task_caption<'a>(title: &'a str, app_name: &'a str, app_id: &str) -> &'a str 
         }
     }
     title
+}
+
+#[derive(Clone, Copy)]
+enum WindowAction {
+    Minimize,
+    RestoreMinimized,
+    Maximize,
+    RestoreMaximized,
+    Close,
+}
+
+impl WindowAction {
+    const ALL: [Self; 5] = [
+        Self::Minimize, Self::RestoreMinimized, Self::Maximize, Self::RestoreMaximized, Self::Close,
+    ];
+
+    fn caption(self) -> &'static str {
+        tr(match self {
+            Self::Minimize => "minimize",
+            Self::RestoreMinimized => "restore-2",
+            Self::Maximize => "maximize",
+            Self::RestoreMaximized => "restore",
+            Self::Close => "close",
+        })
+    }
+
+    fn icon(self) -> &'static str {
+        match self {
+            Self::Minimize => "window-minimize-symbolic",
+            Self::RestoreMinimized | Self::RestoreMaximized => "window-restore-symbolic",
+            Self::Maximize => "window-maximize-symbolic",
+            Self::Close => "window-close-symbolic",
+        }
+    }
+
+    fn available(self, button: &gtk::Button) -> bool {
+        match self {
+            Self::Minimize => !button.has_css_class("minimized"),
+            Self::RestoreMinimized => button.has_css_class("minimized"),
+            Self::Maximize => !button.has_css_class("maximized"),
+            Self::RestoreMaximized => button.has_css_class("maximized"),
+            Self::Close => true,
+        }
+    }
+
+    fn apply(self, handle: &Handle, conn: &Connection) {
+        if !handle.is_alive() {
+            return;
+        }
+        match self {
+            Self::Minimize => handle.set_minimized(),
+            Self::RestoreMinimized => handle.unset_minimized(),
+            Self::Maximize => handle.set_maximized(),
+            Self::RestoreMaximized => handle.unset_maximized(),
+            Self::Close => handle.close(),
+        }
+        let _ = conn.flush();
+    }
+}
+
+pub(super) struct PreviewActions {
+    handle: Handle,
+    conn: Connection,
+    desktop_id: Rc<RefCell<Option<glib::GString>>>,
+    launchers: Rc<apps::Launchers>,
+}
+
+impl PreviewActions {
+    pub(super) fn append(&self, row: &gtk::Box, anchor: &gtk::Button, dismiss: impl Fn() + Clone + 'static) {
+        for action in WindowAction::ALL.into_iter().filter(|action| action.available(anchor)) {
+            let button = super::window_preview::icon_button(action.icon(), action.caption());
+            let handle = self.handle.clone();
+            let conn = self.conn.clone();
+            let dismiss = dismiss.clone();
+            button.connect_clicked(move |_| {
+                dismiss();
+                action.apply(&handle, &conn);
+            });
+            row.append(&button);
+        }
+        if let Some(id) = self.desktop_id.borrow().clone() {
+            let launchers = self.launchers.clone();
+            let (caption, pinned) = launchers.action(&id);
+            let icon = if pinned { "list-remove-symbolic" } else { "list-add-symbolic" };
+            let button = super::window_preview::icon_button(icon, caption);
+            let anchor = anchor.downgrade();
+            button.connect_clicked(move |_| {
+                dismiss();
+                if let Some(anchor) = anchor.upgrade() {
+                    let (_, pinned) = launchers.action(&id);
+                    launchers.set_from_button(&anchor, &id, pinned);
+                }
+            });
+            row.append(&button);
+        }
+    }
 }
 
 struct TaskButton {
@@ -351,6 +447,7 @@ impl Windows {
         icon_size: i32,
         launchers: Rc<apps::Launchers>,
         window_previews: bool,
+        screenshots: WindowScreenshots,
     ) -> Result<Rc<RefCell<Self>>, Box<dyn std::error::Error>> {
         let startup_layout = startup_layout_name();
         show_layout(keyboard_label, &startup_layout, false);
@@ -359,7 +456,7 @@ impl Windows {
         let qh = queue.handle();
         let theme = gtk::IconTheme::for_display(&tasks.display());
         let mut state = Self {
-            preview: window_previews.then(|| Preview::bind(&globals, &conn, &qh)).flatten(),
+            preview: window_previews.then(|| Preview::bind(&globals, &conn, &qh, screenshots)).flatten(),
             conn: conn.clone(),
             manager: globals.bind::<Manager, _, _>(&qh, 1..=3, ()).ok(),
             seat: globals.bind::<seat::WlSeat, _, _>(&qh, 1..=7, ()).ok(),
@@ -561,14 +658,8 @@ impl Windows {
         super::suppress_tooltip(&button, &popover);
         let menu = gtk::Box::new(gtk::Orientation::Vertical, 0);
         popover.set_child(Some(&menu));
-        for (label, op) in [
-            (tr("minimize"), 1),
-            (tr("restore-2"), 2),
-            (tr("maximize"), 3),
-            (tr("restore"), 4),
-            (tr("close"), 5),
-        ] {
-            let item = gtk::Button::with_label(label);
+        let actions = WindowAction::ALL.map(|action| {
+            let item = gtk::Button::with_label(action.caption());
             let handle = handle.clone();
             let conn = self.conn.clone();
             let popup = popover.downgrade();
@@ -576,21 +667,11 @@ impl Windows {
                 if let Some(popup) = popup.upgrade() {
                     popup.popdown();
                 }
-                if !handle.is_alive() {
-                    return;
-                }
-                match op {
-                    1 => handle.set_minimized(),
-                    2 => handle.unset_minimized(),
-                    3 => handle.set_maximized(),
-                    4 => handle.unset_maximized(),
-                    _ => handle.close(),
-                }
-                let _ = conn.flush();
+                action.apply(&handle, &conn);
             });
-            item.set_widget_name(&format!("task-op-{op}"));
             menu.append(&item);
-        }
+            (item, action)
+        });
         let pin = gtk::Button::new();
         pin.add_css_class("flat");
         menu.prepend(&pin);
@@ -620,18 +701,8 @@ impl Windows {
                 popover.popdown();
                 return;
             }
-            let minimized = button.has_css_class("minimized");
-            let maximized = button.has_css_class("maximized");
-            let mut item = menu.first_child();
-            while let Some(current) = item {
-                current.set_visible(match current.widget_name().as_str() {
-                    "task-op-1" => !minimized,
-                    "task-op-2" => minimized,
-                    "task-op-3" => !maximized,
-                    "task-op-4" => maximized,
-                    _ => true,
-                });
-                item = current.next_sibling();
+            for (item, action) in &actions {
+                item.set_visible(action.available(&button));
             }
             let id = id.borrow();
             pin.set_visible(id.is_some());
@@ -646,7 +717,12 @@ impl Windows {
                 app_id: info.app_id.clone(),
                 title: info.title.clone(),
             }));
-            Preview::attach(preview, &button, &key);
+            Preview::attach(preview, &button, &key, Rc::new(PreviewActions {
+                handle: handle.clone(),
+                conn: self.conn.clone(),
+                desktop_id: desktop_id.clone(),
+                launchers: self.launchers.clone(),
+            }));
             key
         });
         let accent = icon_accent::style_for(&button);

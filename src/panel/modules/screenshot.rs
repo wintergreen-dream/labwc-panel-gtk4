@@ -1,7 +1,7 @@
 use super::{button, clipboard::Clipboard, popup_body, popup_heading};
 use crate::panel::i18n::{message as tr_format, text as tr};
 use crate::panel::{config::Config, keyboard_popover_toggle, popover, suppress_tooltip, tray};
-use gtk::{gio, glib, prelude::*};
+use gtk::{gdk, gio, glib, prelude::*};
 use std::{
     cell::{Cell, OnceCell, RefCell},
     ffi::OsStr,
@@ -179,42 +179,58 @@ impl CaptureMenu {
             // Give labwc a frame to dismiss the GTK popover and any tray above it.
             glib::timeout_future(Duration::from_millis(180)).await;
             let (message, summary) = match capture(area).await {
-                Ok(Some(path)) => {
-                    let saved = tr_format(
-                        "saved",
-                        &[(
-                            "a1",
-                            path.file_name()
-                                .unwrap_or_default()
-                                .to_string_lossy()
-                                .into_owned(),
-                        )],
-                    );
-                    if copy {
-                        let clipboard = menu.clipboard.get_or_init(|| Clipboard::connect(false));
-                        match clipboard.copy_png(&path).await {
-                            Ok(()) => (
-                                tr_format("screenshot-copied-to-clipboard-n", &[("saved", saved)]),
-                                "in-clipboard",
-                            ),
-                            Err(error) => (
-                                tr_format(
-                                    "ncould-not-copy-to-clipboard",
-                                    &[("saved", saved), ("error", error.to_string())],
-                                ),
-                                "done",
-                            ),
-                        }
-                    } else {
-                        (saved, "done")
-                    }
-                }
+                Ok(Some(path)) => saved_message(&path, copy, &menu.clipboard).await,
                 Ok(None) => (tr("area-selection-canceled").into(), "canceled"),
                 Err(error) => (error, "error"),
             };
             menu.busy.set(false);
             menu.report(message, summary);
         });
+    }
+}
+
+#[derive(Clone)]
+pub(in crate::panel) struct WindowScreenshots {
+    config: Rc<Config>,
+    clipboard: Rc<OnceCell<Clipboard>>,
+}
+
+impl WindowScreenshots {
+    pub(in crate::panel) fn new(config: Rc<Config>, clipboard: Rc<OnceCell<Clipboard>>) -> Self {
+        Self { config, clipboard }
+    }
+
+    pub(in crate::panel) async fn save(&self, texture: &gdk::MemoryTexture) -> String {
+        let path = match screenshot_path() {
+            Ok(path) => path,
+            Err(error) => return error,
+        };
+        if !texture.save_to_png(&path) {
+            let _ = fs::remove_file(&path);
+            return tr_format("could-not-create-file", &[("e", path.display().to_string())]);
+        }
+        saved_message(&path, self.config.screenshot_clipboard(), &self.clipboard).await.0
+    }
+}
+
+async fn saved_message(path: &Path, copy: bool, clipboard: &OnceCell<Clipboard>) -> (String, &'static str) {
+    let saved = tr_format(
+        "saved",
+        &[("a1", path.file_name().unwrap_or_default().to_string_lossy().into_owned())],
+    );
+    if !copy {
+        return (saved, "done");
+    }
+    let clipboard = clipboard.get_or_init(|| Clipboard::connect(false));
+    match clipboard.copy_png(path).await {
+        Ok(()) => (
+            tr_format("screenshot-copied-to-clipboard-n", &[("saved", saved)]),
+            "in-clipboard",
+        ),
+        Err(error) => (
+            tr_format("ncould-not-copy-to-clipboard", &[("saved", saved), ("error", error.to_string())]),
+            "done",
+        ),
     }
 }
 
@@ -256,14 +272,7 @@ async fn capture(area: bool) -> Result<Option<PathBuf>, String> {
         None
     };
 
-    let dir = screenshot_directory();
-    fs::create_dir_all(&dir)
-        .map_err(|e| tr_format("could-not-create-folder", &[("e", format!("{}", e))]))?;
-    let stamp = glib::DateTime::now_local()
-        .and_then(|date| date.format("%Y-%m-%d_%H-%M-%S"))
-        .map_err(|e| e.to_string())?;
-    let path = reserve_name(&dir, stamp.as_str())
-        .map_err(|e| tr_format("could-not-create-file", &[("e", format!("{}", e))]))?;
+    let path = screenshot_path()?;
     let mut args: Vec<&OsStr> = vec!["grim".as_ref()];
     if let Some(geometry) = geometry.as_deref() {
         args.extend([OsStr::new("-g"), OsStr::new(geometry)]);
@@ -278,6 +287,17 @@ async fn capture(area: bool) -> Result<Option<PathBuf>, String> {
         let _ = fs::remove_file(&path);
     }
     result
+}
+
+fn screenshot_path() -> Result<PathBuf, String> {
+    let dir = screenshot_directory();
+    fs::create_dir_all(&dir)
+        .map_err(|e| tr_format("could-not-create-folder", &[("e", e.to_string())]))?;
+    let stamp = glib::DateTime::now_local()
+        .and_then(|date| date.format("%Y-%m-%d_%H-%M-%S"))
+        .map_err(|e| e.to_string())?;
+    reserve_name(&dir, stamp.as_str())
+        .map_err(|e| tr_format("could-not-create-file", &[("e", e.to_string())]))
 }
 
 async fn run(args: &[&OsStr], stdout: bool) -> Result<(gio::Subprocess, String, String), String> {
